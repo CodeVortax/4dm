@@ -13,8 +13,8 @@ Live checklist for the current milestone (v0.1.0-beta.1 minimal MVP).
 - [x] GitHub Actions Android build workflow
 - [x] Verify first CI build is green
 - [x] Add tag-triggered beta release workflow (GitHub pre-release with APK)
-- [ ] Publish `v0.1.0-beta.1` beta release
-- [ ] Download and verify the released beta APK
+- [x] Publish `v0.1.0-beta.1` beta release (pre-release, APK attached)
+- [x] Download and verify the released beta APK (SHA-256 matches, valid package)
 - [ ] Add Gradle wrapper (`gradlew`) after local/CI validation
 - [ ] Add screenshots to README
 
