@@ -7,13 +7,13 @@ import android.net.Uri
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
-import android.webkit.HitTestResult
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebStorage
 import android.webkit.WebView
+import android.webkit.WebView.HitTestResult
 import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -124,10 +124,8 @@ fun BrowserScreen(
             settings.allowContentAccess = false
             settings.setGeolocationEnabled(false)
 
-            CookieManager.getInstance().apply {
-                setAcceptCookie(true)
-            }
-            CookieManager.getInstance().setAcceptThirdPartyCookies(this)
+            CookieManager.getInstance().setAcceptCookie(true)
+            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
 
             webViewClient = object : WebViewClient() {
                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
