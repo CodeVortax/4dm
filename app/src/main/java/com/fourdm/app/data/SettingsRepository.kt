@@ -1,6 +1,7 @@
 package com.fourdm.app.data
 
 import android.content.Context
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -14,18 +15,31 @@ private val Context.dataStore by preferencesDataStore(name = "settings")
 
 class SettingsRepository(private val context: Context) {
     private val themeKey = stringPreferencesKey("theme_mode")
+    private val conflictPolicyKey = stringPreferencesKey("conflict_policy")
 
-    val themeMode: Flow<String> = context.dataStore.data
+    private val preferences: Flow<Preferences> = context.dataStore.data
         .catch { throwable ->
             if (throwable is IOException) emit(emptyPreferences()) else throw throwable
         }
-        .map { preferences ->
-            preferences[themeKey] ?: THEME_SYSTEM
-        }
+
+    val themeMode: Flow<String> = preferences.map { values ->
+        values[themeKey] ?: THEME_SYSTEM
+    }
+
+    val conflictPolicy: Flow<ConflictPolicy> = preferences.map { values ->
+        val stored = values[conflictPolicyKey] ?: ConflictPolicy.RENAME.name
+        runCatching { ConflictPolicy.valueOf(stored) }.getOrDefault(ConflictPolicy.RENAME)
+    }
 
     suspend fun setThemeMode(mode: String) {
-        context.dataStore.edit { preferences ->
-            preferences[themeKey] = mode
+        context.dataStore.edit { values ->
+            values[themeKey] = mode
+        }
+    }
+
+    suspend fun setConflictPolicy(policy: ConflictPolicy) {
+        context.dataStore.edit { values ->
+            values[conflictPolicyKey] = policy.name
         }
     }
 

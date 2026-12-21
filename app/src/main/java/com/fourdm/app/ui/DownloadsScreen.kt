@@ -200,7 +200,7 @@ private fun EmptyDownloads(
             text = if (hasDownloads && filter != DownloadFilter.ALL) {
                 "Try another filter to see your downloads."
             } else {
-                "Paste a direct link and 4DM will download it in the background."
+                "Browse the web or paste a direct link — 4DM downloads it in the background."
             },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -550,7 +550,8 @@ private fun openDownloadedFile(context: Context, entity: DownloadEntity) {
         Toast.makeText(context, "Unable to open file", Toast.LENGTH_SHORT).show()
         return
     }
-    val mimeType = context.contentResolver.getType(uri)
+    val mimeType = entity.mimeType?.takeIf { it.isNotBlank() }
+        ?: context.contentResolver.getType(uri)
         ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase(Locale.ROOT))
         ?: "*/*"
     val intent = Intent(Intent.ACTION_VIEW).apply {

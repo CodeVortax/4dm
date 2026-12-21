@@ -2,10 +2,11 @@ package com.fourdm.app.download
 
 import android.content.Context
 import android.net.Uri
-import android.os.Environment
+import com.fourdm.app.data.ConflictPolicy
 import com.fourdm.app.data.DownloadEntity
 import com.fourdm.app.data.DownloadRepository
 import com.fourdm.app.data.DownloadStatus
+import com.fourdm.app.storage.StorageAccess
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -49,9 +50,7 @@ class DownloadEngine(
     private val activeJobs = ConcurrentHashMap<Long, Job>()
     private val activeCalls = ConcurrentHashMap<Long, Call>()
 
-    fun downloadDirectory(): File =
-        context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
-            ?: File(context.filesDir, "downloads")
+    fun downloadDirectory(): File = StorageAccess.downloadDirectory(context)
 
     fun cancel(id: Long) {
         // Mark the coroutine cancelled before unblocking the socket so the engine
@@ -104,17 +103,22 @@ class DownloadEngine(
             if (!dir.exists()) dir.mkdirs()
 
             var file = File(task.filePath)
-            if (downloaded == 0L || !file.exists()) {
-                if (downloaded > 0L && !file.exists()) {
-                    downloaded = 0L
-                    total = -1L
+            if (downloaded > 0L && !file.exists()) {
+                downloaded = 0L
+                total = -1L
+            }
+            if (downloaded == 0L) {
+                val parentDir = file.parentFile?.takeIf {
+                    it.exists() || runCatching { it.mkdirs() }.getOrDefault(false)
+                } ?: dir
+                file = if (task.conflictPolicy == ConflictPolicy.OVERWRITE) {
+                    File(parentDir, task.fileName)
+                } else {
+                    uniqueFile(parentDir, task.fileName)
                 }
-                if (downloaded == 0L) {
-                    file = uniqueFile(dir, task.fileName)
-                    if (file.absolutePath != task.filePath) {
-                        task = task.copy(fileName = file.name, filePath = file.absolutePath)
-                        repository.updateFile(task.id, task.fileName, task.filePath)
-                    }
+                if (file.absolutePath != task.filePath) {
+                    task = task.copy(fileName = file.name, filePath = file.absolutePath)
+                    repository.updateFile(task.id, task.fileName, task.filePath)
                 }
             }
 
@@ -122,7 +126,16 @@ class DownloadEngine(
 
             val requestBuilder = Request.Builder()
                 .url(task.url)
-                .header("User-Agent", DEFAULT_USER_AGENT)
+                .header(
+                    "User-Agent",
+                    task.userAgent?.takeIf { it.isNotBlank() } ?: DEFAULT_USER_AGENT,
+                )
+            if (!task.cookie.isNullOrBlank()) {
+                requestBuilder.header("Cookie", task.cookie)
+            }
+            if (!task.referer.isNullOrBlank()) {
+                requestBuilder.header("Referer", task.referer)
+            }
             if (downloaded > 0L) {
                 requestBuilder.header("Range", "bytes=$downloaded-")
                 val validator = etag ?: lastModified
@@ -332,6 +345,8 @@ class DownloadEngine(
         private const val NOTIFY_INTERVAL_MS = 800L
 
         private val CONTENT_RANGE_TOTAL = Regex("bytes\\s+\\d+-\\d+/(\\d+)")
+        private val CONTENT_DISPOSITION_FILENAME =
+            Regex("(?i)filename\\*?=(?:\"([^\"]+)\"|([^;]+))")
         private const val INVALID_FILE_CHARS = "\\/:*?\"<>|"
 
         fun parseContentRangeTotal(header: String?): Long? {
@@ -361,6 +376,14 @@ class DownloadEngine(
                 ?.takeIf { it.isNotBlank() }
                 ?: "download.bin"
             return sanitizeFileName(candidate)
+        }
+
+        fun fileNameFromContentDisposition(header: String?): String? {
+            if (header.isNullOrBlank()) return null
+            val match = CONTENT_DISPOSITION_FILENAME.find(header) ?: return null
+            val raw = match.groupValues[1].ifBlank { match.groupValues[2] }.trim().trim('"')
+            val withoutPrefix = raw.substringAfter("''", raw)
+            return sanitizeFileName(withoutPrefix.ifBlank { raw })
         }
 
         fun uniqueFile(dir: File, name: String): File {

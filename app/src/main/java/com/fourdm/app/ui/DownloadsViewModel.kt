@@ -4,10 +4,14 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.fourdm.app.BuildConfig
 import com.fourdm.app.FourDmApp
+import com.fourdm.app.data.ConflictPolicy
 import com.fourdm.app.data.DownloadEntity
 import com.fourdm.app.download.DownloadEngine
 import com.fourdm.app.download.DownloadService
+import com.fourdm.app.download.UpdateInfo
+import com.fourdm.app.storage.StorageAccess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -15,6 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.io.File
 import java.util.Locale
 
 enum class DownloadFilter {
@@ -22,6 +27,33 @@ enum class DownloadFilter {
     ACTIVE,
     FINISHED,
     FAILED,
+}
+
+data class NewDownloadRequest(
+    val url: String,
+    val suggestedFileName: String? = null,
+    val mimeType: String? = null,
+    val cookie: String? = null,
+    val userAgent: String? = null,
+    val referer: String? = null,
+    val conflictPolicy: ConflictPolicy = ConflictPolicy.RENAME,
+)
+
+data class BrowserDownloadRequest(
+    val url: String,
+    val userAgent: String?,
+    val cookie: String?,
+    val referer: String?,
+    val contentDisposition: String?,
+    val mimeType: String?,
+)
+
+sealed interface UpdateState {
+    data object Idle : UpdateState
+    data object Checking : UpdateState
+    data object UpToDate : UpdateState
+    data class Available(val info: UpdateInfo) : UpdateState
+    data class Failed(val message: String) : UpdateState
 }
 
 class DownloadsViewModel(application: Application) : AndroidViewModel(application) {
@@ -38,8 +70,14 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
             com.fourdm.app.data.SettingsRepository.THEME_SYSTEM,
         )
 
+    val conflictPolicy: StateFlow<ConflictPolicy> = app.settingsRepository.conflictPolicy
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ConflictPolicy.RENAME)
+
     private val _filter = MutableStateFlow(DownloadFilter.ALL)
     val filter: StateFlow<DownloadFilter> = _filter.asStateFlow()
+
+    private val _updateState = MutableStateFlow<UpdateState>(UpdateState.Idle)
+    val updateState: StateFlow<UpdateState> = _updateState.asStateFlow()
 
     fun setFilter(filter: DownloadFilter) {
         _filter.value = filter
@@ -49,21 +87,64 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch { app.settingsRepository.setThemeMode(mode) }
     }
 
-    fun addDownload(url: String) {
-        val trimmed = url.trim()
+    fun setConflictPolicy(policy: ConflictPolicy) {
+        viewModelScope.launch { app.settingsRepository.setConflictPolicy(policy) }
+    }
+
+    fun addDownload(url: String, conflictPolicy: ConflictPolicy) {
+        enqueue(
+            NewDownloadRequest(
+                url = url,
+                conflictPolicy = conflictPolicy,
+            ),
+        )
+    }
+
+    fun addBrowserDownload(request: BrowserDownloadRequest) {
+        val trimmed = request.url.trim()
+        if (!isValidHttpUrl(trimmed)) return
+        val fileName = DownloadEngine.fileNameFromContentDisposition(request.contentDisposition)
+            ?: DownloadEngine.fileNameFromUrl(trimmed)
+        enqueue(
+            NewDownloadRequest(
+                url = trimmed,
+                suggestedFileName = fileName,
+                mimeType = request.mimeType,
+                cookie = request.cookie,
+                userAgent = request.userAgent,
+                referer = request.referer,
+                conflictPolicy = conflictPolicy.value,
+            ),
+        )
+    }
+
+    private fun enqueue(request: NewDownloadRequest) {
+        val trimmed = request.url.trim()
         if (!isValidHttpUrl(trimmed)) return
 
         viewModelScope.launch(Dispatchers.IO) {
-            val dir = app.downloadEngine.downloadDirectory()
-            if (!dir.exists()) dir.mkdirs()
-            val baseName = DownloadEngine.fileNameFromUrl(trimmed)
-            val file = DownloadEngine.uniqueFile(dir, baseName)
+            val dir = StorageAccess.downloadDirectory(app)
+            runCatching { dir.mkdirs() }
+            val baseName = DownloadEngine.sanitizeFileName(
+                request.suggestedFileName?.takeIf { it.isNotBlank() }
+                    ?: DownloadEngine.fileNameFromUrl(trimmed),
+            )
+            val file = if (request.conflictPolicy == ConflictPolicy.OVERWRITE) {
+                File(dir, baseName)
+            } else {
+                DownloadEngine.uniqueFile(dir, baseName)
+            }
             val now = System.currentTimeMillis()
             val id = repository.insert(
                 DownloadEntity(
                     url = trimmed,
                     fileName = file.name,
                     filePath = file.absolutePath,
+                    mimeType = request.mimeType,
+                    cookie = request.cookie,
+                    userAgent = request.userAgent,
+                    referer = request.referer,
+                    conflictPolicy = request.conflictPolicy,
                     createdAt = now,
                     updatedAt = now,
                 ),
@@ -81,6 +162,41 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
     fun retry(id: Long) = app.resumeDownload(id)
 
     fun delete(id: Long) = app.deleteDownload(id)
+
+    fun checkForUpdates() {
+        if (_updateState.value is UpdateState.Checking) return
+        _updateState.value = UpdateState.Checking
+        viewModelScope.launch {
+            val result = app.updateChecker.check(BuildConfig.VERSION_NAME)
+            _updateState.value = result.fold(
+                onSuccess = { info ->
+                    if (info == null) UpdateState.UpToDate else UpdateState.Available(info)
+                },
+                onFailure = { error ->
+                    UpdateState.Failed(error.message ?: "Could not check for updates")
+                },
+            )
+        }
+    }
+
+    fun dismissUpdateState() {
+        if (_updateState.value !is UpdateState.Checking) {
+            _updateState.value = UpdateState.Idle
+        }
+    }
+
+    fun downloadUpdate(info: UpdateInfo) {
+        val apkUrl = info.apkUrl ?: return
+        enqueue(
+            NewDownloadRequest(
+                url = apkUrl,
+                suggestedFileName = "4DM-${info.version}.apk",
+                mimeType = "application/vnd.android.package-archive",
+                conflictPolicy = ConflictPolicy.OVERWRITE,
+            ),
+        )
+        _updateState.value = UpdateState.Idle
+    }
 
     companion object {
         fun isValidHttpUrl(raw: String): Boolean {

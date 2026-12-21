@@ -7,6 +7,7 @@ import com.fourdm.app.data.FourDmDatabase
 import com.fourdm.app.data.SettingsRepository
 import com.fourdm.app.download.DownloadEngine
 import com.fourdm.app.download.DownloadService
+import com.fourdm.app.download.UpdateChecker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -20,6 +21,7 @@ class FourDmApp : Application() {
     val repository: DownloadRepository by lazy { DownloadRepository(database.downloadDao()) }
     val settingsRepository: SettingsRepository by lazy { SettingsRepository(this) }
     val downloadEngine: DownloadEngine by lazy { DownloadEngine(this, repository) }
+    val updateChecker: UpdateChecker by lazy { UpdateChecker() }
 
     override fun onCreate() {
         super.onCreate()

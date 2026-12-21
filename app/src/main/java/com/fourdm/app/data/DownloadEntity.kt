@@ -1,5 +1,6 @@
 package com.fourdm.app.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -9,6 +10,11 @@ enum class DownloadStatus {
     PAUSED,
     FINISHED,
     FAILED,
+}
+
+enum class ConflictPolicy {
+    RENAME,
+    OVERWRITE,
 }
 
 @Entity(tableName = "downloads")
@@ -25,6 +31,12 @@ data class DownloadEntity(
     val speedBytesPerSec: Long = 0L,
     val etag: String? = null,
     val lastModified: String? = null,
+    val cookie: String? = null,
+    val userAgent: String? = null,
+    val referer: String? = null,
+    val mimeType: String? = null,
+    @ColumnInfo(defaultValue = "RENAME")
+    val conflictPolicy: ConflictPolicy = ConflictPolicy.RENAME,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
 )

@@ -12,6 +12,13 @@ class Converters {
 
     @TypeConverter
     fun toStatus(value: String): DownloadStatus = DownloadStatus.valueOf(value)
+
+    @TypeConverter
+    fun fromConflictPolicy(policy: ConflictPolicy): String = policy.name
+
+    @TypeConverter
+    fun toConflictPolicy(value: String): ConflictPolicy =
+        runCatching { ConflictPolicy.valueOf(value) }.getOrDefault(ConflictPolicy.RENAME)
 }
 
 @Dao

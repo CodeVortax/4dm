@@ -1,13 +1,11 @@
 package com.fourdm.app.ui
 
-import android.os.Environment
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -17,18 +15,23 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.FileCopy
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -40,20 +43,26 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.fourdm.app.BuildConfig
+import com.fourdm.app.data.ConflictPolicy
 import com.fourdm.app.data.SettingsRepository
-import java.io.File
+import com.fourdm.app.storage.StorageAccess
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     themeMode: String,
     onThemeChange: (String) -> Unit,
+    conflictPolicy: ConflictPolicy,
+    onConflictPolicyChange: (ConflictPolicy) -> Unit,
+    hasStorageAccess: Boolean,
+    onRequestStorageAccess: () -> Unit,
+    updateState: UpdateState,
+    onCheckForUpdates: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val storagePath = remember {
-        (context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
-            ?: File(context.filesDir, "downloads")).absolutePath
+    val storagePath = remember(hasStorageAccess) {
+        StorageAccess.downloadDirectory(context).absolutePath
     }
 
     LazyColumn(
@@ -106,20 +115,140 @@ fun SettingsScreen(
                     text = "Download location",
                     style = MaterialTheme.typography.titleMedium,
                 )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = storagePath,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Spacer(Modifier.height(8.dp))
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = storagePath,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    )
+                }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "Files live in 4DM's private app storage. A custom folder picker is coming soon.",
+                    text = if (hasStorageAccess) {
+                        "Public Downloads folder. New files appear here by default and can be opened by other apps."
+                    } else {
+                        "Private app storage is being used for now. Allow file access to save directly into your public Downloads folder."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (!hasStorageAccess) {
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedButton(onClick = onRequestStorageAccess) {
+                        Text("Allow file access")
+                    }
+                }
+            }
+        }
+
+        item {
+            SectionHeader(title = "File conflicts")
+        }
+        item {
+            SettingsCard(icon = Icons.Rounded.FileCopy) {
+                Text(
+                    text = "When a file already exists",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "This default applies to links opened from the browser. You can still change it for each manual download.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(14.dp))
+                val options = listOf(
+                    "Rename" to ConflictPolicy.RENAME,
+                    "Overwrite" to ConflictPolicy.OVERWRITE,
+                )
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    options.forEachIndexed { index, (label, value) ->
+                        SegmentedButton(
+                            selected = conflictPolicy == value,
+                            onClick = { onConflictPolicyChange(value) },
+                            shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(label, maxLines = 1)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = if (conflictPolicy == ConflictPolicy.OVERWRITE) {
+                        "A new download replaces an existing file with the same name."
+                    } else {
+                        "Existing files are kept and the new download gets a numbered name."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        item {
+            SectionHeader(title = "Updates")
+        }
+        item {
+            SettingsCard(icon = Icons.Rounded.SystemUpdate) {
+                Text(
+                    text = "App updates",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Check GitHub Releases for a newer beta build of 4DM.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(12.dp))
+                val checking = updateState is UpdateState.Checking
+                Button(
+                    onClick = onCheckForUpdates,
+                    enabled = !checking,
+                ) {
+                    Text(if (checking) "Checking…" else "Check for updates")
+                }
+                when (updateState) {
+                    UpdateState.UpToDate -> {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "You're on the latest version.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+
+                    is UpdateState.Failed -> {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "Couldn't check: ${updateState.message}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    is UpdateState.Available -> {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "Version ${updateState.info.version} is available.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+
+                    UpdateState.Idle, UpdateState.Checking -> Unit
+                }
             }
         }
 
@@ -157,7 +286,7 @@ fun SettingsScreen(
                 }
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    text = "A fast, private, open-source download manager.",
+                    text = "A fast, private, open-source download manager with a built-in browser.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Spacer(Modifier.height(12.dp))

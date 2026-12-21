@@ -1,6 +1,6 @@
 # 4DM TODO
 
-Live checklist for the current milestone (v0.1.0-beta.1 minimal MVP).
+Live checklist for the current milestone (v0.1.0-beta.2 beta).
 
 ## Repo & docs
 - [x] Create GitHub repo `4dm` with description
@@ -15,6 +15,8 @@ Live checklist for the current milestone (v0.1.0-beta.1 minimal MVP).
 - [x] Add tag-triggered beta release workflow (GitHub pre-release with APK)
 - [x] Publish `v0.1.0-beta.1` beta release (pre-release, APK attached)
 - [x] Download and verify the released beta APK (SHA-256 matches, valid package)
+- [ ] Publish `v0.1.0-beta.2` beta release (pre-release, APK attached)
+- [ ] Download and verify the `v0.1.0-beta.2` APK
 - [ ] Add Gradle wrapper (`gradlew`) after local/CI validation
 - [ ] Add screenshots to README
 
@@ -23,9 +25,10 @@ Live checklist for the current milestone (v0.1.0-beta.1 minimal MVP).
 - [x] Version catalog `gradle/libs.versions.toml`
 - [x] `app` module with Compose + Material 3 + Room + OkHttp + DataStore
 - [x] Application class + manual DI
-- [x] AndroidManifest with minimal permissions (INTERNET, FGS dataSync, POST_NOTIFICATIONS)
+- [x] AndroidManifest with INTERNET, FGS dataSync, POST_NOTIFICATIONS, storage access permissions
 - [x] Adaptive launcher icon + notification icon
-- [x] FileProvider for opening finished downloads
+- [x] Refreshed adaptive icon: gradient background, monogram/download-arrow foreground, Android 13+ monochrome layer
+- [x] FileProvider for opening finished downloads (public Downloads + app-storage fallback)
 
 ## Minimal features
 - [x] Add download sheet with URL validation + paste button
@@ -44,15 +47,31 @@ Live checklist for the current milestone (v0.1.0-beta.1 minimal MVP).
 - [x] Persist interrupted downloads as Paused on next app start
 - [x] Request POST_NOTIFICATIONS on Android 13+
 
-## Next (after CI green)
+## v0.1.0-beta.2 milestone
+- [x] Browser tab (default tab) with URL bar, back/forward, reload/stop, home, desktop site, open in external browser, clear browsing data
+- [x] Browser download listener capturing cookies, user agent, referer, MIME type and content-disposition filename
+- [x] Long-press link/image download dialog in browser
+- [x] Browser stays composed offscreen to preserve state across tabs
+- [x] Public Downloads folder as default destination with all-files access (Android 11+) / legacy write permission (Android 10-)
+- [x] Storage access banner, Add sheet prompt, Settings status and Allow action
+- [x] Private app-storage fallback when file access is not granted
+- [x] ConflictPolicy (rename/overwrite) per download in Add sheet and global default in Settings
+- [x] Room schema v2 with `cookie`, `userAgent`, `referer`, `mimeType`, `conflictPolicy` + migration 1→2
+- [x] In-app update checker via GitHub Releases API with version comparison, release notes dialog and APK download
+- [x] Settings updates section, storage access card, conflict policy card
+- [x] Version bumped to `0.1.0-beta.2` (versionCode 2)
+- [x] Update release notes and README/ROADMAP/TODO
+
+## Next (after beta.2)
+- [ ] Multi-tab browser + bookmarks/history
+- [ ] Media sniffer + captured links sheet
 - [ ] Multi-part parallel download engine + part table
 - [ ] Speed limiter
-- [ ] Duplicate policy setting
 - [ ] SHA-256 + MD5 checksums
 - [ ] SAF folder picker
 - [ ] Share-sheet / VIEW intent capture
 - [ ] Wi-Fi only mode
-- [ ] Unit tests (engine helpers, filename, formatters)
+- [ ] Unit tests (engine helpers, filename, formatters, update version comparison)
 - [ ] Download details sheet
 - [ ] Snackbar/undo for delete
 - [ ] Screenshot & UI polish pass

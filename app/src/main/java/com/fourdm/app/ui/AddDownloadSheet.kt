@@ -17,10 +17,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +32,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,18 +46,25 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.fourdm.app.data.ConflictPolicy
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddDownloadSheet(
+    hasStorageAccess: Boolean,
+    initialConflictPolicy: ConflictPolicy,
+    onRequestStorageAccess: () -> Unit,
     onDismiss: () -> Unit,
-    onAdd: (String) -> Unit,
+    onAdd: (String, ConflictPolicy) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val clipboard = LocalClipboardManager.current
 
     var url by rememberSaveable { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
+    var policyName by rememberSaveable { mutableStateOf(initialConflictPolicy.name) }
+    val policy = runCatching { ConflictPolicy.valueOf(policyName) }
+        .getOrDefault(ConflictPolicy.RENAME)
 
     fun submit() {
         val trimmed = url.trim()
@@ -60,7 +72,7 @@ fun AddDownloadSheet(
             error = "Enter a valid http or https link"
             return
         }
-        onAdd(trimmed)
+        onAdd(trimmed, policy)
     }
 
     ModalBottomSheet(
@@ -82,10 +94,49 @@ fun AddDownloadSheet(
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "Paste a direct link to a file. Support for more protocols is on the way.",
+                text = "Paste a direct link to a file. The browser can also capture links for you.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+
+            if (!hasStorageAccess) {
+                Spacer(Modifier.height(14.dp))
+                Card(
+                    shape = MaterialTheme.shapes.medium,
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    ),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Folder,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Saving to app storage",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                            Text(
+                                text = "Allow file access to save directly to your Downloads folder.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        }
+                        TextButton(onClick = onRequestStorageAccess) {
+                            Text("Allow")
+                        }
+                    }
+                }
+            }
 
             Spacer(Modifier.height(20.dp))
 
@@ -145,11 +196,40 @@ fun AddDownloadSheet(
                 }
                 Spacer(Modifier.weight(1f))
                 Text(
-                    text = "Saved in app storage",
+                    text = if (hasStorageAccess) "Saves to Downloads" else "Saves to app storage",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+
+            Spacer(Modifier.height(18.dp))
+
+            Text(
+                text = "If a file already exists",
+                style = MaterialTheme.typography.labelLarge,
+            )
+            Spacer(Modifier.height(4.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = policy == ConflictPolicy.RENAME,
+                    onClick = { policyName = ConflictPolicy.RENAME.name },
+                    label = { Text("Rename") },
+                )
+                FilterChip(
+                    selected = policy == ConflictPolicy.OVERWRITE,
+                    onClick = { policyName = ConflictPolicy.OVERWRITE.name },
+                    label = { Text("Overwrite") },
+                )
+            }
+            Text(
+                text = if (policy == ConflictPolicy.OVERWRITE) {
+                    "Replaces an existing file with the same name."
+                } else {
+                    "Keeps the old file and adds (1), (2) and so on."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
 
             Spacer(Modifier.height(24.dp))
 
