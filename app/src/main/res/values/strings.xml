@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">4DM</string>
+    <string name="notification_channel_name">Downloads</string>
+    <string name="notification_channel_description">Download progress and completion</string>
+</resources>

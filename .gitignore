@@ -1,0 +1,25 @@
+# Local research, notes and private working files (not part of the app)
+/dev/
+
+# Gradle / Android
+.gradle/
+**/build/
+local.properties
+*.iml
+.idea/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.ap_*
+*.dex
+*.class
+*.keystore
+*.jks
+keystore.properties
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.swp
