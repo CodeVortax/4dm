@@ -15,7 +15,7 @@ Live checklist for the current milestone (v0.1.0-beta.2 beta).
 - [x] Add tag-triggered beta release workflow (GitHub pre-release with APK)
 - [x] Publish `v0.1.0-beta.1` beta release (pre-release, APK attached)
 - [x] Download and verify the released beta APK (SHA-256 matches, valid package)
-- [ ] Publish `v0.1.0-beta.2` beta release (pre-release, APK attached)
+- [x] Publish `v0.1.0-beta.2` beta release (pre-release, APK attached): https://github.com/CodeVortax/4dm/releases/tag/v0.1.0-beta.2
 - [ ] Download and verify the `v0.1.0-beta.2` APK
 - [ ] Add Gradle wrapper (`gradlew`) after local/CI validation
 - [ ] Add screenshots to README
