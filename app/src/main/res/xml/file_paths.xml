@@ -9,4 +9,7 @@
     <files-path
         name="internal_downloads"
         path="downloads/" />
+    <files-path
+        name="saved_pages"
+        path="saved_pages/" />
 </paths>

@@ -1,5 +1,6 @@
 package com.fourdm.app.ui
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Download
@@ -20,10 +22,12 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Tab
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +47,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.fourdm.app.BuildConfig
+import com.fourdm.app.data.BrowserQuickAction
 import com.fourdm.app.data.ConflictPolicy
 import com.fourdm.app.data.SettingsRepository
 import com.fourdm.app.storage.StorageAccess
@@ -54,6 +59,8 @@ fun SettingsScreen(
     onThemeChange: (String) -> Unit,
     conflictPolicy: ConflictPolicy,
     onConflictPolicyChange: (ConflictPolicy) -> Unit,
+    quickAction: BrowserQuickAction,
+    onQuickActionChange: (BrowserQuickAction) -> Unit,
     hasStorageAccess: Boolean,
     onRequestStorageAccess: () -> Unit,
     updateState: UpdateState,
@@ -191,6 +198,39 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+        }
+
+        item {
+            SectionHeader(title = "Browser")
+        }
+        item {
+            SettingsCard(icon = Icons.Rounded.Tab) {
+                Text(
+                    text = "Toolbar shortcut",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Choose the quick action beside the address bar. Tabs remain available from the browser menu.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    BrowserQuickAction.entries.forEach { action ->
+                        FilterChip(
+                            selected = quickAction == action,
+                            onClick = { onQuickActionChange(action) },
+                            label = { Text(quickActionLabel(action)) },
+                        )
+                    }
+                }
             }
         }
 

@@ -6,6 +6,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.fourdm.app.BuildConfig
 import com.fourdm.app.FourDmApp
+import com.fourdm.app.data.Bookmark
+import com.fourdm.app.data.BrowserQuickAction
 import com.fourdm.app.data.ConflictPolicy
 import com.fourdm.app.data.DownloadEntity
 import com.fourdm.app.download.DownloadEngine
@@ -73,6 +75,12 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
     val conflictPolicy: StateFlow<ConflictPolicy> = app.settingsRepository.conflictPolicy
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ConflictPolicy.RENAME)
 
+    val browserQuickAction: StateFlow<BrowserQuickAction> = app.settingsRepository.browserQuickAction
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BrowserQuickAction.TABS)
+
+    val bookmarks: StateFlow<List<Bookmark>> = app.settingsRepository.bookmarks
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     private val _filter = MutableStateFlow(DownloadFilter.ALL)
     val filter: StateFlow<DownloadFilter> = _filter.asStateFlow()
 
@@ -89,6 +97,22 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun setConflictPolicy(policy: ConflictPolicy) {
         viewModelScope.launch { app.settingsRepository.setConflictPolicy(policy) }
+    }
+
+    fun setBrowserQuickAction(action: BrowserQuickAction) {
+        viewModelScope.launch { app.settingsRepository.setBrowserQuickAction(action) }
+    }
+
+    fun toggleBookmark(url: String, title: String) {
+        viewModelScope.launch { app.settingsRepository.toggleBookmark(url, title) }
+    }
+
+    fun removeBookmark(url: String) {
+        viewModelScope.launch { app.settingsRepository.removeBookmark(url) }
+    }
+
+    fun addBrowserDownloads(requests: List<BrowserDownloadRequest>) {
+        requests.forEach(::addBrowserDownload)
     }
 
     fun addDownload(url: String, conflictPolicy: ConflictPolicy) {
