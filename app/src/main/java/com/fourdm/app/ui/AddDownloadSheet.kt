@@ -202,7 +202,9 @@ fun AddDownloadDialog(
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            modifier = Modifier.width(310.dp),
+            modifier = Modifier
+                .width(310.dp)
+                .then(rememberDialogMotionModifier()),
             shape = RoundedCornerShape(4.dp),
             color = FourDmColors.DialogSurface,
         ) {
@@ -588,7 +590,9 @@ internal fun FolderPickerDialog(
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            modifier = Modifier.width(310.dp),
+            modifier = Modifier
+                .width(310.dp)
+                .then(rememberDialogMotionModifier()),
             shape = RoundedCornerShape(4.dp),
             color = FourDmColors.DialogSurface,
         ) {

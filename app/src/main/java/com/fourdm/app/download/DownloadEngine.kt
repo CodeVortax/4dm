@@ -65,6 +65,8 @@ class DownloadEngine(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val activeJobs = ConcurrentHashMap<Long, Job>()
     private val activeCalls = ConcurrentHashMap<Long, MutableSet<Call>>()
+    private val wifiRequeue = ConcurrentHashMap.newKeySet<Long>()
+    private val wifiRequiredActive = ConcurrentHashMap.newKeySet<Long>()
 
     fun downloadDirectory(): File = StorageAccess.downloadDirectory(context)
 
@@ -73,6 +75,11 @@ class DownloadEngine(
         // treats the resulting IOException as a pause, not as a failure.
         activeJobs.remove(id)?.cancel()
         activeCalls.remove(id)?.forEach { call -> call.cancel() }
+    }
+
+    /** Called when the user explicitly pauses a download. */
+    fun clearWifiRequeue(id: Long) {
+        wifiRequeue.remove(id)
     }
 
     fun pauseAllActive() {
@@ -94,41 +101,88 @@ class DownloadEngine(
         val globalLimiter = SpeedLimiter(settingsRepository.speedLimitBytesPerSec.first())
 
         val semaphore = Semaphore(maxConcurrent)
-        coroutineScope {
-            while (true) {
-                semaphore.acquire()
-                val task = repository.nextQueued()
-                if (task == null) {
-                    semaphore.release()
-                    break
-                }
+        val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        val networkCallback = object : ConnectivityManager.NetworkCallback() {
+            override fun onLost(network: Network) {
+                pauseWifiRequired()
+            }
 
-                if (globalWifiOnly || task.wifiOnly) {
-                    try {
-                        awaitWifi()
-                    } catch (cancel: CancellationException) {
-                        semaphore.release()
-                        throw cancel
-                    }
-                    if (repository.getById(task.id)?.status != DownloadStatus.QUEUED) {
-                        semaphore.release()
-                        continue
-                    }
+            override fun onCapabilitiesChanged(
+                network: Network,
+                capabilities: NetworkCapabilities,
+            ) {
+                if (!capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+                    pauseWifiRequired()
                 }
-
-                repository.updateStatus(task.id, DownloadStatus.DOWNLOADING, null)
-                val job = launch(Dispatchers.IO, start = kotlinx.coroutines.CoroutineStart.LAZY) {
-                    try {
-                        runDownload(task, onProgress, globalLimiter)
-                    } finally {
-                        semaphore.release()
-                        activeJobs.remove(task.id)
-                    }
-                }
-                activeJobs[task.id] = job
-                job.start()
             }
         }
+        connectivity?.registerDefaultNetworkCallback(networkCallback)
+
+        try {
+            coroutineScope {
+                while (true) {
+                    semaphore.acquire()
+                    val task = repository.nextQueued()
+                    if (task == null) {
+                        if (wifiRequeue.isNotEmpty()) {
+                            semaphore.release()
+                            awaitWifi()
+                            delay(100)
+                            continue
+                        }
+                        semaphore.release()
+                        break
+                    }
+
+                    if (globalWifiOnly || task.wifiOnly) {
+                        try {
+                            awaitWifi()
+                        } catch (cancel: CancellationException) {
+                            semaphore.release()
+                            throw cancel
+                        }
+                        if (repository.getById(task.id)?.status != DownloadStatus.QUEUED) {
+                            semaphore.release()
+                            continue
+                        }
+                    }
+
+                    repository.updateStatus(task.id, DownloadStatus.DOWNLOADING, null)
+                    val needsWifi = globalWifiOnly || task.wifiOnly
+                    if (needsWifi) wifiRequiredActive.add(task.id)
+                    val job = launch(
+                        Dispatchers.IO,
+                        start = kotlinx.coroutines.CoroutineStart.LAZY,
+                    ) {
+                        try {
+                            if (needsWifi && !isWifiConnected()) {
+                                wifiRequeue.add(task.id)
+                                repository.updateStatus(task.id, DownloadStatus.QUEUED, null)
+                                return@launch
+                            }
+                            runDownload(task, onProgress, globalLimiter)
+                        } finally {
+                            wifiRequiredActive.remove(task.id)
+                            semaphore.release()
+                            activeJobs.remove(task.id)
+                        }
+                    }
+                    activeJobs[task.id] = job
+                    job.start()
+                }
+            }
+        } finally {
+            connectivity?.let {
+                runCatching { it.unregisterNetworkCallback(networkCallback) }
+            }
+        }
+    }
+
+    private fun pauseWifiRequired() {
+        if (isWifiConnected()) return
+        val ids = wifiRequiredActive.toList()
+        ids.forEach { id -> wifiRequeue.add(id) }
+        ids.forEach { id -> cancel(id) }
     }
 
     private fun isWifiConnected(): Boolean {
@@ -142,17 +196,29 @@ class DownloadEngine(
         val manager = context.getSystemService(ConnectivityManager::class.java) ?: return
         suspendCancellableCoroutine { continuation ->
             val callback = object : ConnectivityManager.NetworkCallback() {
+                private fun resumeIfWifi(network: Network) {
+                    val capabilities = manager.getNetworkCapabilities(network)
+                    if (capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true) {
+                        runCatching { manager.unregisterNetworkCallback(this) }
+                        if (continuation.isActive) continuation.resume(Unit)
+                    }
+                }
+
                 override fun onAvailable(network: Network) {
-                    runCatching { manager.unregisterNetworkCallback(this) }
-                    if (continuation.isActive) continuation.resume(Unit)
+                    resumeIfWifi(network)
+                }
+
+                override fun onCapabilitiesChanged(
+                    network: Network,
+                    capabilities: NetworkCapabilities,
+                ) {
+                    if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+                        runCatching { manager.unregisterNetworkCallback(this) }
+                        if (continuation.isActive) continuation.resume(Unit)
+                    }
                 }
             }
-            manager.registerNetworkCallback(
-                NetworkRequest.Builder()
-                    .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
-                    .build(),
-                callback,
-            )
+            manager.registerDefaultNetworkCallback(callback)
             continuation.invokeOnCancellation {
                 runCatching { manager.unregisterNetworkCallback(callback) }
             }
@@ -637,6 +703,7 @@ class DownloadEngine(
         onProgress: suspend (DownloadEntity) -> Unit,
         limiter: SpeedLimiter,
         client: OkHttpClient,
+        attempt: Int = 0,
     ) {
         var raf: RandomAccessFile? = null
         var call: Call? = null
@@ -770,7 +837,45 @@ class DownloadEngine(
             throw cancel
         } catch (t: Throwable) {
             runCatching { raf?.close() }
+            raf = null
             val cancelled = !currentCoroutineContext().isActive
+            if (!cancelled &&
+                t is IOException &&
+                task.retryEnabled &&
+                attempt < MAX_PART_RETRIES - 1
+            ) {
+                withContext(NonCancellable) {
+                    repository.updateProgress(
+                        id = task.id,
+                        downloadedBytes = downloaded,
+                        totalBytes = total,
+                        speed = 0L,
+                        etag = etag,
+                        lastModified = lastModified,
+                    )
+                }
+                try {
+                    delay(RETRY_BASE_MS * (1L shl attempt).coerceAtMost(16_000L))
+                } catch (cancel: CancellationException) {
+                    withContext(NonCancellable) {
+                        persistPaused(task.id, downloaded, total, etag, lastModified)
+                    }
+                    throw cancel
+                }
+                runSingleStream(
+                    task = task.copy(
+                        downloadedBytes = downloaded,
+                        totalBytes = total,
+                        etag = etag,
+                        lastModified = lastModified,
+                    ),
+                    onProgress = onProgress,
+                    limiter = limiter,
+                    client = client,
+                    attempt = attempt + 1,
+                )
+                return
+            }
             withContext(NonCancellable) {
                 if (cancelled) {
                     persistPaused(task.id, downloaded, total, etag, lastModified)
@@ -859,7 +964,9 @@ class DownloadEngine(
             etag = etag,
             lastModified = lastModified,
         )
-        if (latest.status != DownloadStatus.QUEUED) {
+        if (wifiRequeue.remove(id)) {
+            repository.updateStatus(id, DownloadStatus.QUEUED, null)
+        } else if (latest.status != DownloadStatus.QUEUED) {
             repository.updateStatus(id, DownloadStatus.PAUSED, null)
         }
     }

@@ -649,7 +649,9 @@ fun DownloadsScreen(
     if (aboutDialog) {
         AlertDialog(
             onDismissRequest = { aboutDialog = false },
-            modifier = Modifier.width(310.dp),
+            modifier = Modifier
+                .width(310.dp)
+                .then(rememberDialogMotionModifier()),
             title = {
                 Text(
                     text = "4DM",
@@ -702,7 +704,9 @@ fun DownloadsScreen(
     deleteTarget?.let { entity ->
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
-            modifier = Modifier.width(310.dp),
+            modifier = Modifier
+                .width(310.dp)
+                .then(rememberDialogMotionModifier()),
             title = {
                 Text(
                     text = "Delete download?",
@@ -739,7 +743,9 @@ fun DownloadsScreen(
     pendingUrls?.let { urls ->
         AlertDialog(
             onDismissRequest = { pendingUrls = null },
-            modifier = Modifier.width(310.dp),
+            modifier = Modifier
+                .width(310.dp)
+                .then(rememberDialogMotionModifier()),
             title = {
                 Text(
                     text = "Add links",
@@ -1219,28 +1225,12 @@ private fun DownloadDetailsDialog(
     val file = remember(entity.filePath) { File(entity.filePath) }
     val exists = remember(file, entity.updatedAt) { file.exists() }
     val dateFormat = remember { SimpleDateFormat("MMM d, yyyy • HH:mm", Locale.getDefault()) }
-    var shown by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { shown = true }
-    val dialogScale by animateFloatAsState(
-        targetValue = if (shown) 1f else 0.9f,
-        animationSpec = tween(180),
-        label = "detailsScale",
-    )
-    val dialogAlpha by animateFloatAsState(
-        targetValue = if (shown) 1f else 0f,
-        animationSpec = tween(180),
-        label = "detailsAlpha",
-    )
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             modifier = Modifier
                 .width(310.dp)
-                .graphicsLayer(
-                    scaleX = dialogScale,
-                    scaleY = dialogScale,
-                    alpha = dialogAlpha,
-                ),
+                .then(rememberDialogMotionModifier()),
             shape = RoundedCornerShape(2.dp),
             color = FourDmColors.DialogSurface,
         ) {

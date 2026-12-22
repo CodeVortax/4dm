@@ -38,6 +38,7 @@ class FourDmApp : Application() {
     }
 
     fun pauseDownload(id: Long) {
+        downloadEngine.clearWifiRequeue(id)
         appScope.launch { repository.updateStatus(id, DownloadStatus.PAUSED, null) }
         downloadEngine.cancel(id)
     }

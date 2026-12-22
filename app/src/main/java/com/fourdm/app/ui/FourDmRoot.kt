@@ -291,7 +291,9 @@ fun FourDmRoot(viewModel: DownloadsViewModel) {
         val apkUrl = availableUpdate.apkUrl
         AlertDialog(
             onDismissRequest = viewModel::dismissUpdateState,
-            modifier = Modifier.width(310.dp),
+            modifier = Modifier
+                .width(310.dp)
+                .then(rememberDialogMotionModifier()),
             title = {
                 Text(
                     text = "Update available",

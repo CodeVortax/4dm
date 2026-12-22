@@ -579,7 +579,9 @@ fun BrowserScreen(
         if (showShortcutDialog) {
             AlertDialog(
                 onDismissRequest = { showShortcutDialog = false },
-                modifier = Modifier.width(310.dp),
+                modifier = Modifier
+                .width(310.dp)
+                .then(rememberDialogMotionModifier()),
                 title = {
                     Text(
                         text = "Tab button long-press",
@@ -630,7 +632,9 @@ fun BrowserScreen(
         if (pressedUrl != null) {
             AlertDialog(
                 onDismissRequest = { activeTab.longPressUrl = null },
-                modifier = Modifier.width(310.dp),
+                modifier = Modifier
+                .width(310.dp)
+                .then(rememberDialogMotionModifier()),
                 title = {
                     Text(
                         text = "Link",
