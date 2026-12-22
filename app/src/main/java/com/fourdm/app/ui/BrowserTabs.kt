@@ -24,7 +24,8 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
-internal const val BROWSER_HOME_URL = "https://duckduckgo.com/"
+internal const val BROWSER_HOME_URL = "about:home"
+internal const val BROWSER_SEARCH_URL = "https://duckduckgo.com/"
 internal const val DESKTOP_USER_AGENT =
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
@@ -49,8 +50,10 @@ class BrowserTab(
     initialUrl: String,
     private val onDownloadRequested: (BrowserDownloadRequest) -> Unit,
 ) {
-    var url by mutableStateOf(initialUrl)
-    var title by mutableStateOf("")
+    var isHome by mutableStateOf(initialUrl == BROWSER_HOME_URL)
+        private set
+    var url by mutableStateOf(if (isHome) "" else initialUrl)
+    var title by mutableStateOf(if (isHome) "New tab" else "")
     var progress by mutableIntStateOf(0)
     var isLoading by mutableStateOf(false)
     var canGoBack by mutableStateOf(false)
@@ -68,7 +71,7 @@ class BrowserTab(
         )
         defaultUserAgent = view.settings.userAgentString ?: DESKTOP_USER_AGENT
         configure(view)
-        view.loadUrl(initialUrl)
+        if (!isHome) view.loadUrl(initialUrl)
     }
 
     private fun configure(view: WebView) {
@@ -97,7 +100,7 @@ class BrowserTab(
         view.webViewClient = object : WebViewClient() {
             override fun onPageStarted(v: WebView?, pageUrl: String?, favicon: Bitmap?) {
                 super.onPageStarted(v, pageUrl, favicon)
-                if (!pageUrl.isNullOrBlank()) url = pageUrl
+                if (!isHome && !pageUrl.isNullOrBlank()) url = pageUrl
                 isLoading = true
                 progress = 0
                 errorMessage = null
@@ -107,18 +110,18 @@ class BrowserTab(
 
             override fun onPageFinished(v: WebView?, pageUrl: String?) {
                 super.onPageFinished(v, pageUrl)
-                if (!pageUrl.isNullOrBlank()) url = pageUrl
+                if (!isHome && !pageUrl.isNullOrBlank()) url = pageUrl
                 isLoading = false
                 progress = 100
                 errorMessage = null
-                if (title.isBlank()) title = v?.title.orEmpty()
+                if (!isHome && title.isBlank()) title = v?.title.orEmpty()
                 canGoBack = v?.canGoBack() == true
                 canGoForward = v?.canGoForward() == true
             }
 
             override fun doUpdateVisitedHistory(v: WebView?, pageUrl: String?, isReload: Boolean) {
                 super.doUpdateVisitedHistory(v, pageUrl, isReload)
-                if (!pageUrl.isNullOrBlank() && !pageUrl.startsWith("about:", true)) {
+                if (!isHome && !pageUrl.isNullOrBlank() && !pageUrl.startsWith("about:", true)) {
                     url = pageUrl
                 }
                 canGoBack = v?.canGoBack() == true
@@ -213,36 +216,64 @@ class BrowserTab(
     fun load(input: String) {
         val target = normalizeBrowserAddress(input) ?: return
         errorMessage = null
+        isHome = false
         webView.loadUrl(target)
     }
 
     fun loadUrl(url: String) {
+        if (url == BROWSER_HOME_URL) {
+            goHome()
+            return
+        }
         errorMessage = null
+        isHome = false
         webView.loadUrl(url)
     }
 
+    fun goHome() {
+        webView.stopLoading()
+        isHome = true
+        url = ""
+        title = "New tab"
+        errorMessage = null
+        isLoading = false
+        progress = 0
+    }
+
     fun reload() {
-        webView.reload()
+        if (!isHome) webView.reload()
     }
 
     fun stopLoading() {
-        webView.stopLoading()
-        isLoading = false
+        if (!isHome) {
+            webView.stopLoading()
+            isLoading = false
+        }
     }
 
     fun goBack() {
-        if (webView.canGoBack()) webView.goBack()
+        if (isHome) {
+            if (webView.canGoBack()) {
+                isHome = false
+                webView.goBack()
+            }
+        } else if (webView.canGoBack()) {
+            webView.goBack()
+        }
     }
 
     fun goForward() {
-        if (webView.canGoForward()) webView.goForward()
+        if (webView.canGoForward()) {
+            isHome = false
+            webView.goForward()
+        }
     }
 
     fun setDesktopMode(enabled: Boolean) {
         val ua = if (enabled) DESKTOP_USER_AGENT else defaultUserAgent
         if (webView.settings.userAgentString != ua) {
             webView.settings.userAgentString = ua
-            if (!webView.url.isNullOrBlank()) webView.reload()
+            if (!isHome && !webView.url.isNullOrBlank()) webView.reload()
         }
     }
 
@@ -300,10 +331,10 @@ class BrowserController(
         get() = tabs.firstOrNull { it.id == activeTabId } ?: tabs.firstOrNull()
 
     init {
-        newTab(BROWSER_HOME_URL)
+        newTab()
     }
 
-    fun newTab(url: String = BROWSER_HOME_URL): BrowserTab {
+    fun newTab(url: String? = null): BrowserTab {
         if (tabs.size >= MAX_TABS) {
             Toast.makeText(appContext, "Tab limit reached", Toast.LENGTH_SHORT).show()
             return activeTab ?: createTab(url)
@@ -311,11 +342,11 @@ class BrowserController(
         return createTab(url)
     }
 
-    private fun createTab(url: String): BrowserTab {
+    private fun createTab(url: String?): BrowserTab {
         val tab = BrowserTab(
             id = nextTabId++,
             context = tabContext,
-            initialUrl = url,
+            initialUrl = url ?: BROWSER_HOME_URL,
             onDownloadRequested = onDownloadRequested,
         )
         if (desktopMode) tab.setDesktopMode(true)
@@ -335,7 +366,7 @@ class BrowserController(
         if (index < 0) return
         val closing = tabs.removeAt(index)
         if (tabs.isEmpty()) {
-            createTab(BROWSER_HOME_URL)
+            createTab(null)
         } else if (activeTabId == id) {
             activeTabId = tabs.getOrNull(index.coerceAtMost(tabs.lastIndex))?.id
                 ?: tabs.last().id

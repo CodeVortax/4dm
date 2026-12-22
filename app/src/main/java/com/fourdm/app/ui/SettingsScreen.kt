@@ -245,12 +245,12 @@ fun SettingsScreen(
         item {
             SettingsCard(icon = Icons.Rounded.Tab) {
                 Text(
-                    text = "Toolbar shortcut",
+                    text = "Tab counter long-press",
                     style = MaterialTheme.typography.titleMedium,
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "Choose the quick action beside the address bar. Tabs remain available from the browser menu.",
+                    text = "A short press on the browser tab counter opens tabs. Choose what a long press does.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

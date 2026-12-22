@@ -3,47 +3,47 @@ package com.fourdm.app.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Bookmarks
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
@@ -52,14 +52,10 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Tab
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
@@ -69,6 +65,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -77,17 +74,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.fourdm.app.data.Bookmark
 import com.fourdm.app.data.BrowserQuickAction
 import com.fourdm.app.data.HistoryEntry
+import com.fourdm.app.ui.theme.FourDmPalette
 
 @Composable
 fun BrowserScreen(
@@ -110,40 +108,43 @@ fun BrowserScreen(
     val focusManager = LocalFocusManager.current
     val activeTab = controller.activeTab ?: return
 
-    var addressText by rememberSaveable { mutableStateOf(activeTab.url) }
+    var addressText by rememberSaveable { mutableStateOf("") }
     var addressFocused by remember { mutableStateOf(false) }
-    var menuExpanded by remember { mutableStateOf(false) }
-    var showTabsSheet by remember { mutableStateOf(false) }
-    var showBookmarksSheet by remember { mutableStateOf(false) }
-    var showHistorySheet by remember { mutableStateOf(false) }
-    var showSavedPagesSheet by remember { mutableStateOf(false) }
+    var showTabs by remember { mutableStateOf(false) }
+    var showBookmarks by remember { mutableStateOf(false) }
+    var showHistory by remember { mutableStateOf(false) }
+    var showSavedPages by remember { mutableStateOf(false) }
     var showShortcutDialog by remember { mutableStateOf(false) }
+    var showOverflow by remember { mutableStateOf(false) }
+    var homeQuery by remember(activeTab.id) { mutableStateOf("") }
     var savedPages by remember { mutableStateOf<List<SavedPage>>(emptyList()) }
     var grabberItems by remember { mutableStateOf<List<GrabbedItem>?>(null) }
     var savingPage by remember { mutableStateOf(false) }
     var grabbing by remember { mutableStateOf(false) }
 
     val isBookmarked = bookmarks.any { it.url == activeTab.url }
-    val hasOverlay = showTabsSheet || showBookmarksSheet || showHistorySheet ||
-        showSavedPagesSheet || showShortcutDialog || grabberItems != null ||
+    val hasOverlay = showTabs || showBookmarks || showHistory || showSavedPages ||
+        showShortcutDialog || showOverflow || grabberItems != null ||
         activeTab.longPressUrl != null
 
     LaunchedEffect(activeTab.id) {
         focusManager.clearFocus()
         addressFocused = false
-        addressText = activeTab.url
+        addressText = if (activeTab.isHome) "" else activeTab.url
     }
 
-    LaunchedEffect(activeTab.url) {
-        if (!addressFocused) addressText = activeTab.url
+    LaunchedEffect(activeTab.url, activeTab.isHome) {
+        if (!addressFocused) {
+            addressText = if (activeTab.isHome) "" else activeTab.url
+        }
     }
 
-    LaunchedEffect(activeTab.url, activeTab.title) {
+    LaunchedEffect(activeTab.url, activeTab.title, activeTab.isHome) {
         val url = activeTab.url
         val title = activeTab.title
-        if (title.isNotBlank() &&
-            (url.startsWith("http://", ignoreCase = true) ||
-                url.startsWith("https://", ignoreCase = true))
+        if (!activeTab.isHome &&
+            title.isNotBlank() &&
+            (url.startsWith("http://", true) || url.startsWith("https://", true))
         ) {
             onRecordVisit(url, title)
         }
@@ -155,27 +156,58 @@ fun BrowserScreen(
             activeTab.webView.requestLayout()
             activeTab.webView.invalidate()
         }
-        onDispose {
-            activeTab.webView.onPause()
-        }
+        onDispose { activeTab.webView.onPause() }
     }
 
     LaunchedEffect(visible) {
         if (!visible) {
             focusManager.clearFocus()
             addressFocused = false
-            menuExpanded = false
+            showOverflow = false
         }
     }
 
-    fun navigate() {
-        activeTab.load(addressText)
+    fun submitAddress() {
+        val value = addressText.trim()
+        if (value.isEmpty()) {
+            activeTab.goHome()
+        } else {
+            activeTab.load(value)
+        }
         focusManager.clearFocus()
         addressFocused = false
     }
 
+    fun toggleBookmark() {
+        if (activeTab.isHome) {
+            Toast.makeText(context, "Open a page first", Toast.LENGTH_SHORT).show()
+            return
+        }
+        onToggleBookmark(activeTab.url, activeTab.title.ifBlank { activeTab.url })
+        Toast.makeText(
+            context,
+            if (isBookmarked) "Bookmark removed" else "Page bookmarked",
+            Toast.LENGTH_SHORT,
+        ).show()
+    }
+
+    fun downloadCurrentPage() {
+        if (activeTab.isHome) return
+        onDownloadRequested(
+            BrowserDownloadRequest(
+                url = activeTab.url,
+                userAgent = activeTab.currentUserAgent(),
+                cookie = CookieManager.getInstance().getCookie(activeTab.url),
+                referer = activeTab.url,
+                contentDisposition = null,
+                mimeType = "text/html",
+            ),
+        )
+        Toast.makeText(context, "Added to downloads", Toast.LENGTH_SHORT).show()
+    }
+
     fun saveCurrentPage() {
-        if (savingPage) return
+        if (activeTab.isHome || savingPage) return
         savingPage = true
         PageArchiveSaver.save(
             context = context,
@@ -200,7 +232,7 @@ fun BrowserScreen(
     }
 
     fun runGrabber() {
-        if (grabbing) return
+        if (activeTab.isHome || grabbing) return
         grabbing = true
         activeTab.webView.evaluateJavascript(GRABBER_JS) { raw ->
             grabbing = false
@@ -213,744 +245,631 @@ fun BrowserScreen(
         }
     }
 
-    fun toggleBookmark() {
-        onToggleBookmark(activeTab.url, activeTab.title.ifBlank { activeTab.url })
-        Toast.makeText(
-            context,
-            if (isBookmarked) "Bookmark removed" else "Page bookmarked",
-            Toast.LENGTH_SHORT,
-        ).show()
-    }
-
-    BackHandler(enabled = visible && !hasOverlay && (activeTab.canGoBack || addressFocused)) {
-        if (addressFocused) {
-            focusManager.clearFocus()
-            addressFocused = false
-        } else if (activeTab.canGoBack) {
-            activeTab.goBack()
+    val backEnabled = visible && (hasOverlay || addressFocused || activeTab.canGoBack)
+    BackHandler(enabled = backEnabled) {
+        when {
+            showOverflow -> showOverflow = false
+            showShortcutDialog -> showShortcutDialog = false
+            grabberItems != null -> grabberItems = null
+            activeTab.longPressUrl != null -> activeTab.longPressUrl = null
+            showTabs -> showTabs = false
+            showBookmarks -> showBookmarks = false
+            showHistory -> showHistory = false
+            showSavedPages -> showSavedPages = false
+            addressFocused -> {
+                focusManager.clearFocus()
+                addressFocused = false
+            }
+            activeTab.canGoBack -> activeTab.goBack()
         }
     }
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface),
+            .background(FourDmPalette.White),
     ) {
-        Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
-            Column {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 2.dp, end = 2.dp, top = 6.dp, bottom = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = { activeTab.goBack() }, enabled = activeTab.canGoBack) {
-                        Icon(Icons.Rounded.ArrowBack, contentDescription = "Back")
+        Column(modifier = Modifier.fillMaxSize()) {
+            BrowserToolbar(
+                tabCount = controller.tabs.size,
+                address = addressText,
+                onAddressChange = { addressText = it },
+                onSubmit = { submitAddress() },
+                onReload = { activeTab.reload() },
+                reloadEnabled = !activeTab.isHome,
+                onOpenTabs = { showTabs = true },
+                onTabLongPress = {
+                    when (quickAction) {
+                        BrowserQuickAction.TABS -> showTabs = true
+                        BrowserQuickAction.BOOKMARK -> toggleBookmark()
+                        BrowserQuickAction.MORE -> showOverflow = true
+                        BrowserQuickAction.DOWNLOADS -> onOpenDownloads()
                     }
-                    IconButton(onClick = { activeTab.goForward() }, enabled = activeTab.canGoForward) {
-                        Icon(Icons.Rounded.ArrowForward, contentDescription = "Forward")
-                    }
+                },
+                onDownload = { downloadCurrentPage() },
+                downloadEnabled = !activeTab.isHome,
+                onOverflow = { showOverflow = true },
+            )
 
-                    val addressColor by animateColorAsState(
-                        targetValue = if (addressFocused) {
-                            MaterialTheme.colorScheme.surfaceContainerHighest
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .navigationBarsPadding(),
+            ) {
+                key(activeTab.id) {
+                    AndroidView(
+                        factory = {
+                            val view = activeTab.webView
+                            (view.parent as? ViewGroup)?.removeView(view)
+                            view
                         },
-                        label = "addressBarColor",
+                        update = { view ->
+                            view.visibility = if (activeTab.isHome) View.INVISIBLE else View.VISIBLE
+                            view.alpha = 1f
+                        },
+                        modifier = Modifier.fillMaxSize(),
                     )
-                    Surface(
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(22.dp),
-                        color = addressColor,
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(start = 12.dp, end = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (activeTab.url.startsWith("https://", ignoreCase = true)) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Lock,
-                                    contentDescription = "Secure connection",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(15.dp),
-                                )
-                                Spacer(Modifier.width(6.dp))
-                            }
-                            BasicTextField(
-                                value = addressText,
-                                onValueChange = { addressText = it },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(vertical = 10.dp)
-                                    .onFocusChanged { addressFocused = it.isFocused },
-                                singleLine = true,
-                                textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                ),
-                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                keyboardOptions = KeyboardOptions(
-                                    keyboardType = KeyboardType.Uri,
-                                    imeAction = ImeAction.Go,
-                                ),
-                                keyboardActions = KeyboardActions(
-                                    onGo = { navigate() },
-                                ),
-                            )
-                            IconButton(
-                                onClick = {
-                                    if (activeTab.isLoading) activeTab.stopLoading() else activeTab.reload()
-                                },
-                                modifier = Modifier.size(36.dp),
-                            ) {
-                                Icon(
-                                    imageVector = if (activeTab.isLoading) {
-                                        Icons.Rounded.Close
-                                    } else {
-                                        Icons.Rounded.Refresh
-                                    },
-                                    contentDescription = if (activeTab.isLoading) "Stop" else "Reload",
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
-                    }
-
-                    Box {
-                        QuickActionButton(
-                            action = quickAction,
-                            tabCount = controller.tabs.size,
-                            isBookmarked = isBookmarked,
-                            onClick = {
-                                when (quickAction) {
-                                    BrowserQuickAction.TABS -> showTabsSheet = true
-                                    BrowserQuickAction.BOOKMARK -> toggleBookmark()
-                                    BrowserQuickAction.MORE -> menuExpanded = true
-                                    BrowserQuickAction.DOWNLOADS -> onOpenDownloads()
-                                }
-                            },
-                        )
-                        if (quickAction == BrowserQuickAction.MORE) {
-                            BrowserOverflowMenu(
-                                expanded = menuExpanded,
-                                onDismiss = { menuExpanded = false },
-                                quickAction = quickAction,
-                                desktopMode = controller.desktopMode,
-                                isBookmarked = isBookmarked,
-                                savingPage = savingPage,
-                                grabbing = grabbing,
-                                onNewTab = { controller.newTab() },
-                                onShowTabs = { showTabsSheet = true },
-                                onToggleBookmark = { toggleBookmark() },
-                                onShowBookmarks = { showBookmarksSheet = true },
-                                onShowHistory = { showHistorySheet = true },
-                                onSavePage = { saveCurrentPage() },
-                                onGrabber = { runGrabber() },
-                                onShowSavedPages = {
-                                    savedPages = PageArchiveSaver.list(context)
-                                    showSavedPagesSheet = true
-                                },
-                                onDownloadPage = {
-                                    onDownloadRequested(
-                                        BrowserDownloadRequest(
-                                            url = activeTab.url,
-                                            userAgent = activeTab.currentUserAgent(),
-                                            cookie = CookieManager.getInstance().getCookie(activeTab.url),
-                                            referer = activeTab.url,
-                                            contentDisposition = null,
-                                            mimeType = "text/html",
-                                        ),
-                                    )
-                                    Toast.makeText(context, "Added to downloads", Toast.LENGTH_SHORT).show()
-                                },
-                                onToggleDesktop = {
-                                    val enabled = controller.toggleDesktopMode()
-                                    Toast.makeText(
-                                        context,
-                                        if (enabled) "Desktop site" else "Mobile site",
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
-                                },
-                                onOpenExternal = { BrowserTab.openExternal(context, activeTab.url) },
-                                onOpenDownloads = onOpenDownloads,
-                                onOpenSettings = onOpenSettings,
-                                onChangeShortcut = { showShortcutDialog = true },
-                                onClearData = {
-                                    controller.clearBrowsingData()
-                                    addressText = activeTab.url
-                                    Toast.makeText(context, "Browsing data cleared", Toast.LENGTH_SHORT).show()
-                                },
-                            )
-                        }
-                    }
-
-                    if (quickAction != BrowserQuickAction.MORE) {
-                        Box {
-                            IconButton(onClick = { menuExpanded = true }) {
-                                Icon(Icons.Rounded.MoreVert, contentDescription = "Browser menu")
-                            }
-                            BrowserOverflowMenu(
-                                expanded = menuExpanded,
-                                onDismiss = { menuExpanded = false },
-                                quickAction = quickAction,
-                                desktopMode = controller.desktopMode,
-                                isBookmarked = isBookmarked,
-                                savingPage = savingPage,
-                                grabbing = grabbing,
-                                onNewTab = { controller.newTab() },
-                                onShowTabs = { showTabsSheet = true },
-                                onToggleBookmark = { toggleBookmark() },
-                                onShowBookmarks = { showBookmarksSheet = true },
-                                onShowHistory = { showHistorySheet = true },
-                                onSavePage = { saveCurrentPage() },
-                                onGrabber = { runGrabber() },
-                                onShowSavedPages = {
-                                    savedPages = PageArchiveSaver.list(context)
-                                    showSavedPagesSheet = true
-                                },
-                                onDownloadPage = {
-                                    onDownloadRequested(
-                                        BrowserDownloadRequest(
-                                            url = activeTab.url,
-                                            userAgent = activeTab.currentUserAgent(),
-                                            cookie = CookieManager.getInstance().getCookie(activeTab.url),
-                                            referer = activeTab.url,
-                                            contentDisposition = null,
-                                            mimeType = "text/html",
-                                        ),
-                                    )
-                                    Toast.makeText(context, "Added to downloads", Toast.LENGTH_SHORT).show()
-                                },
-                                onToggleDesktop = {
-                                    val enabled = controller.toggleDesktopMode()
-                                    Toast.makeText(
-                                        context,
-                                        if (enabled) "Desktop site" else "Mobile site",
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
-                                },
-                                onOpenExternal = { BrowserTab.openExternal(context, activeTab.url) },
-                                onOpenDownloads = onOpenDownloads,
-                                onOpenSettings = onOpenSettings,
-                                onChangeShortcut = { showShortcutDialog = true },
-                                onClearData = {
-                                    controller.clearBrowsingData()
-                                    addressText = activeTab.url
-                                    Toast.makeText(context, "Browsing data cleared", Toast.LENGTH_SHORT).show()
-                                },
-                            )
-                        }
-                    }
                 }
 
+                if (activeTab.isHome) {
+                    BrowserHomePage(
+                        query = homeQuery,
+                        onQueryChange = { homeQuery = it },
+                        onSubmit = {
+                            val value = homeQuery.trim()
+                            if (value.isNotEmpty()) {
+                                activeTab.load(value)
+                                homeQuery = ""
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = showOverflow,
+            enter = slideInHorizontally(initialOffsetX = { it }) + fadeIn(),
+            exit = slideOutHorizontally(targetOffsetX = { it }) + fadeOut(),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(2.dp),
-                ) {
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        AnimatedVisibility(
-                            visible = activeTab.isLoading || savingPage || grabbing,
-                            enter = fadeIn(),
-                            exit = fadeOut(),
-                        ) {
-                            if (activeTab.isLoading) {
-                                LinearProgressIndicator(
-                                    progress = { activeTab.progress.coerceIn(0, 100) / 100f },
-                                    modifier = Modifier.fillMaxSize(),
-                                    color = MaterialTheme.colorScheme.primary,
-                                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                                )
-                            } else {
-                                LinearProgressIndicator(
-                                    modifier = Modifier.fillMaxSize(),
-                                    color = MaterialTheme.colorScheme.primary,
-                                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        val error = activeTab.errorMessage
-        AnimatedVisibility(
-            visible = error != null,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut(),
-        ) {
-            if (error != null) {
+                        .fillMaxSize()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) { showOverflow = false },
+                )
                 Surface(
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .statusBarsPadding()
+                        .padding(top = 4.dp, bottom = 8.dp)
+                        .width(250.dp)
+                        .fillMaxHeight(),
+                    color = FourDmPalette.White,
+                    shadowElevation = 8.dp,
                 ) {
-                    Row(
-                        modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = error,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        TextButton(onClick = { activeTab.reload() }) {
-                            Text("Retry")
-                        }
-                    }
-                }
-            }
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .background(MaterialTheme.colorScheme.surface),
-        ) {
-            androidx.compose.runtime.key(activeTab.id) {
-                AndroidView(
-                    factory = {
-                        val view = activeTab.webView
-                        (view.parent as? ViewGroup)?.removeView(view)
-                        view
-                    },
-                    update = { view ->
-                        view.visibility = android.view.View.VISIBLE
-                        view.alpha = 1f
-                    },
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-        }
-    }
-
-    if (showTabsSheet) {
-        TabsSheet(
-            tabs = controller.tabs,
-            activeTabId = controller.activeTabId,
-            onSelect = {
-                controller.selectTab(it)
-                showTabsSheet = false
-            },
-            onClose = { controller.closeTab(it) },
-            onNewTab = {
-                controller.newTab()
-                showTabsSheet = false
-            },
-            onDismiss = { showTabsSheet = false },
-        )
-    }
-
-    if (showBookmarksSheet) {
-        BookmarksSheet(
-            bookmarks = bookmarks,
-            onOpen = { bookmark ->
-                activeTab.loadUrl(bookmark.url)
-                showBookmarksSheet = false
-            },
-            onDelete = { bookmark ->
-                onToggleBookmark(bookmark.url, bookmark.title)
-            },
-            onDismiss = { showBookmarksSheet = false },
-        )
-    }
-
-    if (showHistorySheet) {
-        HistorySheet(
-            history = history,
-            onOpen = { entry ->
-                activeTab.loadUrl(entry.url)
-                showHistorySheet = false
-            },
-            onDelete = { entry -> onRemoveHistory(entry.url) },
-            onClearAll = {
-                onClearHistory()
-                showHistorySheet = false
-            },
-            onDismiss = { showHistorySheet = false },
-        )
-    }
-
-    if (showSavedPagesSheet) {
-        SavedPagesSheet(
-            pages = savedPages,
-            onOpen = { PageArchiveSaver.open(context, it) },
-            onShare = { PageArchiveSaver.share(context, it) },
-            onDelete = { page ->
-                if (PageArchiveSaver.delete(page)) {
-                    savedPages = PageArchiveSaver.list(context)
-                    Toast.makeText(context, "Saved page deleted", Toast.LENGTH_SHORT).show()
-                }
-            },
-            onDismiss = { showSavedPagesSheet = false },
-        )
-    }
-
-    grabberItems?.let { items ->
-        GrabberSheet(
-            items = items,
-            onDownload = { chosen ->
-                grabberItems = null
-                val referer = activeTab.url
-                val userAgent = activeTab.currentUserAgent()
-                chosen.forEach { item ->
-                    onDownloadRequested(
-                        BrowserDownloadRequest(
-                            url = item.url,
-                            userAgent = userAgent,
-                            cookie = CookieManager.getInstance().getCookie(item.url),
-                            referer = referer,
-                            contentDisposition = null,
-                            mimeType = when (item.kind) {
-                                GrabberKind.IMAGE -> "image/*"
-                                GrabberKind.MEDIA -> "video/*"
-                                GrabberKind.LINK -> null
-                            },
-                        ),
+                    BrowserOverflowPanel(
+                        canGoBack = activeTab.canGoBack,
+                        canGoForward = activeTab.canGoForward,
+                        isBookmarked = isBookmarked,
+                        canReload = !activeTab.isHome,
+                        hasPage = !activeTab.isHome,
+                        desktopMode = controller.desktopMode,
+                        quickAction = quickAction,
+                        tabCount = controller.tabs.size,
+                        bookmarkCount = bookmarks.size,
+                        historyCount = history.size,
+                        savingPage = savingPage,
+                        grabbing = grabbing,
+                        onBack = {
+                            showOverflow = false
+                            activeTab.goBack()
+                        },
+                        onForward = {
+                            showOverflow = false
+                            activeTab.goForward()
+                        },
+                        onBookmark = {
+                            showOverflow = false
+                            toggleBookmark()
+                        },
+                        onReload = {
+                            showOverflow = false
+                            activeTab.reload()
+                        },
+                        onSettings = {
+                            showOverflow = false
+                            onOpenSettings()
+                        },
+                        onNewTab = {
+                            showOverflow = false
+                            controller.newTab()
+                        },
+                        onTabs = {
+                            showOverflow = false
+                            showTabs = true
+                        },
+                        onBookmarks = {
+                            showOverflow = false
+                            showBookmarks = true
+                        },
+                        onHistory = {
+                            showOverflow = false
+                            showHistory = true
+                        },
+                        onSavePage = {
+                            showOverflow = false
+                            saveCurrentPage()
+                        },
+                        onGrabber = {
+                            showOverflow = false
+                            runGrabber()
+                        },
+                        onSavedPages = {
+                            showOverflow = false
+                            savedPages = PageArchiveSaver.list(context)
+                            showSavedPages = true
+                        },
+                        onDownloadPage = {
+                            showOverflow = false
+                            downloadCurrentPage()
+                        },
+                        onToggleDesktop = {
+                            val enabled = controller.toggleDesktopMode()
+                            Toast.makeText(
+                                context,
+                                if (enabled) "Desktop site" else "Mobile site",
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        },
+                        onExternal = {
+                            showOverflow = false
+                            BrowserTab.openExternal(context, activeTab.url)
+                        },
+                        onHome = {
+                            showOverflow = false
+                            activeTab.goHome()
+                        },
+                        onDownloads = {
+                            showOverflow = false
+                            onOpenDownloads()
+                        },
+                        onShortcut = {
+                            showOverflow = false
+                            showShortcutDialog = true
+                        },
+                        onClearData = {
+                            showOverflow = false
+                            controller.clearBrowsingData()
+                            Toast.makeText(context, "Browsing data cleared", Toast.LENGTH_SHORT).show()
+                        },
                     )
                 }
-                Toast.makeText(
-                    context,
-                    if (chosen.size == 1) "Added to downloads" else "${chosen.size} downloads added",
-                    Toast.LENGTH_SHORT,
-                ).show()
-            },
-            onDismiss = { grabberItems = null },
-        )
-    }
-
-    if (showShortcutDialog) {
-        AlertDialog(
-            onDismissRequest = { showShortcutDialog = false },
-            title = { Text("Toolbar shortcut") },
-            text = {
-                Column {
-                    BrowserQuickAction.entries.forEach { action ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    onQuickActionChange(action)
-                                    showShortcutDialog = false
-                                }
-                                .padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(
-                                selected = quickAction == action,
-                                onClick = null,
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(quickActionLabel(action))
-                        }
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "Tabs stay available from the browser menu if you choose another shortcut.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showShortcutDialog = false }) {
-                    Text("Done")
-                }
-            },
-        )
-    }
-
-    val pressedUrl = activeTab.longPressUrl
-    if (pressedUrl != null) {
-        AlertDialog(
-            onDismissRequest = { activeTab.longPressUrl = null },
-            title = { Text("Link") },
-            text = {
-                Text(
-                    text = pressedUrl,
-                    maxLines = 4,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        activeTab.longPressUrl = null
-                        onDownloadRequested(
-                            BrowserDownloadRequest(
-                                url = pressedUrl,
-                                userAgent = activeTab.currentUserAgent(),
-                                cookie = CookieManager.getInstance().getCookie(pressedUrl),
-                                referer = activeTab.url,
-                                contentDisposition = null,
-                                mimeType = null,
-                            ),
-                        )
-                        Toast.makeText(context, "Added to downloads", Toast.LENGTH_SHORT).show()
-                    },
-                ) {
-                    Text("Download")
-                }
-            },
-            dismissButton = {
-                Column {
-                    Row {
-                        TextButton(
-                            onClick = {
-                                activeTab.longPressUrl = null
-                                BrowserTab.openExternal(context, pressedUrl)
-                            },
-                        ) {
-                            Text("Open")
-                        }
-                        TextButton(
-                            onClick = {
-                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                clipboard?.setPrimaryClip(ClipData.newPlainText("Link", pressedUrl))
-                                activeTab.longPressUrl = null
-                                Toast.makeText(context, "Link copied", Toast.LENGTH_SHORT).show()
-                            },
-                        ) {
-                            Text("Copy")
-                        }
-                    }
-                    TextButton(onClick = { activeTab.longPressUrl = null }) {
-                        Text("Cancel")
-                    }
-                }
-            },
-        )
-    }
-}
-
-@Composable
-private fun QuickActionButton(
-    action: BrowserQuickAction,
-    tabCount: Int,
-    isBookmarked: Boolean,
-    onClick: () -> Unit,
-) {
-    IconButton(onClick = onClick) {
-        when (action) {
-            BrowserQuickAction.TABS -> {
-                BadgedBox(
-                    badge = {
-                        Badge {
-                            Text(if (tabCount > 99) "99+" else tabCount.toString())
-                        }
-                    },
-                ) {
-                    Icon(Icons.Rounded.Tab, contentDescription = "Open tabs")
-                }
-            }
-
-            BrowserQuickAction.BOOKMARK -> {
-                Icon(
-                    imageVector = if (isBookmarked) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                    contentDescription = if (isBookmarked) "Remove bookmark" else "Bookmark",
-                    tint = if (isBookmarked) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        LocalContentColorFallback()
-                    },
-                )
-            }
-
-            BrowserQuickAction.MORE -> {
-                Icon(Icons.Rounded.MoreVert, contentDescription = "Browser menu")
-            }
-
-            BrowserQuickAction.DOWNLOADS -> {
-                Icon(Icons.Rounded.Download, contentDescription = "Downloads")
             }
         }
-    }
-}
 
-@Composable
-private fun LocalContentColorFallback(): Color = MaterialTheme.colorScheme.onSurfaceVariant
-
-@Composable
-private fun BrowserOverflowMenu(
-    expanded: Boolean,
-    onDismiss: () -> Unit,
-    quickAction: BrowserQuickAction,
-    desktopMode: Boolean,
-    isBookmarked: Boolean,
-    savingPage: Boolean,
-    grabbing: Boolean,
-    onNewTab: () -> Unit,
-    onShowTabs: () -> Unit,
-    onToggleBookmark: () -> Unit,
-    onShowBookmarks: () -> Unit,
-    onShowHistory: () -> Unit,
-    onSavePage: () -> Unit,
-    onGrabber: () -> Unit,
-    onShowSavedPages: () -> Unit,
-    onDownloadPage: () -> Unit,
-    onToggleDesktop: () -> Unit,
-    onOpenExternal: () -> Unit,
-    onOpenDownloads: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onChangeShortcut: () -> Unit,
-    onClearData: () -> Unit,
-) {
-    DropdownMenu(
-        expanded = expanded,
-        onDismissRequest = onDismiss,
-        modifier = Modifier.heightIn(max = 560.dp),
-    ) {
-        DropdownMenuItem(
-            text = { Text("New tab") },
-            onClick = {
-                onDismiss()
-                onNewTab()
-            },
-            leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-        )
-        if (quickAction != BrowserQuickAction.TABS) {
-            DropdownMenuItem(
-                text = { Text("Tabs") },
-                onClick = {
-                    onDismiss()
-                    onShowTabs()
+        if (showTabs) {
+            TabsSheet(
+                tabs = controller.tabs,
+                activeTabId = controller.activeTabId,
+                onSelect = {
+                    controller.selectTab(it)
+                    showTabs = false
                 },
-                leadingIcon = { Icon(Icons.Rounded.Tab, contentDescription = null) },
+                onClose = { controller.closeTab(it) },
+                onNewTab = {
+                    controller.newTab()
+                    showTabs = false
+                },
+                onDismiss = { showTabs = false },
             )
         }
-        DropdownMenuItem(
-            text = { Text(if (isBookmarked) "Remove bookmark" else "Bookmark this page") },
-            onClick = {
-                onDismiss()
-                onToggleBookmark()
-            },
-            leadingIcon = {
-                Icon(
-                    imageVector = if (isBookmarked) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                    contentDescription = null,
-                )
-            },
+
+        if (showBookmarks) {
+            BookmarksSheet(
+                bookmarks = bookmarks,
+                onOpen = { bookmark ->
+                    activeTab.loadUrl(bookmark.url)
+                    showBookmarks = false
+                },
+                onDelete = { bookmark -> onToggleBookmark(bookmark.url, bookmark.title) },
+                onDismiss = { showBookmarks = false },
+            )
+        }
+
+        if (showHistory) {
+            HistorySheet(
+                history = history,
+                onOpen = { entry ->
+                    activeTab.loadUrl(entry.url)
+                    showHistory = false
+                },
+                onDelete = { entry -> onRemoveHistory(entry.url) },
+                onClearAll = {
+                    onClearHistory()
+                    showHistory = false
+                },
+                onDismiss = { showHistory = false },
+            )
+        }
+
+        if (showSavedPages) {
+            SavedPagesSheet(
+                pages = savedPages,
+                onOpen = { PageArchiveSaver.open(context, it) },
+                onShare = { PageArchiveSaver.share(context, it) },
+                onDelete = { page ->
+                    if (PageArchiveSaver.delete(page)) {
+                        savedPages = PageArchiveSaver.list(context)
+                        Toast.makeText(context, "Saved page deleted", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onDismiss = { showSavedPages = false },
+            )
+        }
+
+        grabberItems?.let { items ->
+            GrabberSheet(
+                items = items,
+                onDownload = { chosen ->
+                    grabberItems = null
+                    val referer = activeTab.url
+                    val userAgent = activeTab.currentUserAgent()
+                    chosen.forEach { item ->
+                        onDownloadRequested(
+                            BrowserDownloadRequest(
+                                url = item.url,
+                                userAgent = userAgent,
+                                cookie = CookieManager.getInstance().getCookie(item.url),
+                                referer = referer,
+                                contentDisposition = null,
+                                mimeType = when (item.kind) {
+                                    GrabberKind.IMAGE -> "image/*"
+                                    GrabberKind.MEDIA -> "video/*"
+                                    GrabberKind.LINK -> null
+                                },
+                            ),
+                        )
+                    }
+                    Toast.makeText(
+                        context,
+                        if (chosen.size == 1) "Added to downloads" else "${chosen.size} downloads added",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                },
+                onDismiss = { grabberItems = null },
+            )
+        }
+
+        if (showShortcutDialog) {
+            AlertDialog(
+                onDismissRequest = { showShortcutDialog = false },
+                title = { Text("Tab button long-press") },
+                text = {
+                    Column {
+                        BrowserQuickAction.entries.forEach { action ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onQuickActionChange(action)
+                                        showShortcutDialog = false
+                                    }
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RadioButton(selected = quickAction == action, onClick = null)
+                                Spacer(Modifier.width(8.dp))
+                                Text(quickActionLabel(action))
+                            }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "A short press always opens tabs. This action runs when you hold the tab counter.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = FourDmPalette.TextSecondary,
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showShortcutDialog = false }) {
+                        Text("OK", color = FourDmPalette.PurpleAction)
+                    }
+                },
+            )
+        }
+
+        val pressedUrl = activeTab.longPressUrl
+        if (pressedUrl != null) {
+            AlertDialog(
+                onDismissRequest = { activeTab.longPressUrl = null },
+                title = { Text("Link") },
+                text = {
+                    Text(
+                        text = pressedUrl,
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            activeTab.longPressUrl = null
+                            onDownloadRequested(
+                                BrowserDownloadRequest(
+                                    url = pressedUrl,
+                                    userAgent = activeTab.currentUserAgent(),
+                                    cookie = CookieManager.getInstance().getCookie(pressedUrl),
+                                    referer = activeTab.url,
+                                    contentDisposition = null,
+                                    mimeType = null,
+                                ),
+                            )
+                            Toast.makeText(context, "Added to downloads", Toast.LENGTH_SHORT).show()
+                        },
+                    ) {
+                        Text("Download", color = FourDmPalette.PurpleAction)
+                    }
+                },
+                dismissButton = {
+                    Column {
+                        Row {
+                            TextButton(
+                                onClick = {
+                                    activeTab.longPressUrl = null
+                                    BrowserTab.openExternal(context, pressedUrl)
+                                },
+                            ) {
+                                Text("Open", color = FourDmPalette.PurpleAction)
+                            }
+                            TextButton(
+                                onClick = {
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                    clipboard?.setPrimaryClip(ClipData.newPlainText("Link", pressedUrl))
+                                    activeTab.longPressUrl = null
+                                    Toast.makeText(context, "Link copied", Toast.LENGTH_SHORT).show()
+                                },
+                            ) {
+                                Text("Copy", color = FourDmPalette.PurpleAction)
+                            }
+                        }
+                        TextButton(onClick = { activeTab.longPressUrl = null }) {
+                            Text("Cancel", color = FourDmPalette.PurpleAction)
+                        }
+                    }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun BrowserOverflowPanel(
+    canGoBack: Boolean,
+    canGoForward: Boolean,
+    isBookmarked: Boolean,
+    canReload: Boolean,
+    hasPage: Boolean,
+    desktopMode: Boolean,
+    quickAction: BrowserQuickAction,
+    tabCount: Int,
+    bookmarkCount: Int,
+    historyCount: Int,
+    savingPage: Boolean,
+    grabbing: Boolean,
+    onBack: () -> Unit,
+    onForward: () -> Unit,
+    onBookmark: () -> Unit,
+    onReload: () -> Unit,
+    onSettings: () -> Unit,
+    onNewTab: () -> Unit,
+    onTabs: () -> Unit,
+    onBookmarks: () -> Unit,
+    onHistory: () -> Unit,
+    onSavePage: () -> Unit,
+    onGrabber: () -> Unit,
+    onSavedPages: () -> Unit,
+    onDownloadPage: () -> Unit,
+    onToggleDesktop: () -> Unit,
+    onExternal: () -> Unit,
+    onHome: () -> Unit,
+    onDownloads: () -> Unit,
+    onShortcut: () -> Unit,
+    onClearData: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OverflowTopIcon(Icons.Rounded.ArrowBack, "Back", canGoBack, onBack)
+            OverflowTopIcon(Icons.Rounded.ArrowForward, "Forward", canGoForward, onForward)
+            OverflowTopIcon(
+                icon = if (isBookmarked) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                description = "Bookmark",
+                enabled = hasPage,
+                onClick = onBookmark,
+            )
+            OverflowTopIcon(Icons.Rounded.Refresh, "Reload", canReload, onReload)
+            OverflowTopIcon(Icons.Rounded.Settings, "Settings", true, onSettings)
+        }
+        OverflowDivider()
+
+        OverflowItem(Icons.Rounded.Add, "New tab", onClick = onNewTab)
+        OverflowItem(
+            icon = Icons.Rounded.Tab,
+            label = "Tabs",
+            subtitle = "$tabCount open",
+            onClick = onTabs,
         )
-        DropdownMenuItem(
-            text = { Text("Bookmarks") },
-            onClick = {
-                onDismiss()
-                onShowBookmarks()
-            },
-            leadingIcon = { Icon(Icons.Rounded.Bookmarks, contentDescription = null) },
+        OverflowItem(
+            icon = if (isBookmarked) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+            label = if (isBookmarked) "Remove bookmark" else "Bookmark this page",
+            enabled = hasPage,
+            onClick = onBookmark,
         )
-        DropdownMenuItem(
-            text = { Text("History") },
-            onClick = {
-                onDismiss()
-                onShowHistory()
-            },
-            leadingIcon = { Icon(Icons.Rounded.History, contentDescription = null) },
+        OverflowItem(
+            icon = Icons.Rounded.Bookmarks,
+            label = "Bookmarks",
+            subtitle = "$bookmarkCount saved",
+            onClick = onBookmarks,
         )
-        HorizontalDivider()
-        DropdownMenuItem(
-            text = { Text(if (savingPage) "Saving page…" else "Save page (.mhtml)") },
-            onClick = {
-                onDismiss()
-                onSavePage()
-            },
-            enabled = !savingPage,
-            leadingIcon = { Icon(Icons.Rounded.Description, contentDescription = null) },
+        OverflowItem(
+            icon = Icons.Rounded.History,
+            label = "History",
+            subtitle = "$historyCount pages",
+            onClick = onHistory,
         )
-        DropdownMenuItem(
-            text = { Text(if (grabbing) "Grabbing…" else "Grabber") },
-            onClick = {
-                onDismiss()
-                onGrabber()
-            },
-            enabled = !grabbing,
-            leadingIcon = { Icon(Icons.Rounded.Link, contentDescription = null) },
+        OverflowDivider()
+
+        OverflowItem(
+            icon = Icons.Rounded.Description,
+            label = if (savingPage) "Saving page…" else "Save page (.mhtml)",
+            enabled = hasPage && !savingPage,
+            onClick = onSavePage,
         )
-        DropdownMenuItem(
-            text = { Text("Saved pages") },
-            onClick = {
-                onDismiss()
-                onShowSavedPages()
-            },
-            leadingIcon = { Icon(Icons.Rounded.Description, contentDescription = null) },
+        OverflowItem(
+            icon = Icons.Rounded.Link,
+            label = if (grabbing) "Grabbing…" else "Grabber",
+            subtitle = "Links, images and media",
+            enabled = hasPage && !grabbing,
+            onClick = onGrabber,
         )
-        DropdownMenuItem(
-            text = { Text("Download this page") },
-            onClick = {
-                onDismiss()
-                onDownloadPage()
-            },
-            leadingIcon = { Icon(Icons.Rounded.Download, contentDescription = null) },
+        OverflowItem(Icons.Rounded.Description, "Saved pages", onClick = onSavedPages)
+        OverflowItem(
+            icon = Icons.Rounded.Download,
+            label = "Download this page",
+            enabled = hasPage,
+            onClick = onDownloadPage,
         )
-        DropdownMenuItem(
-            text = { Text(if (desktopMode) "Mobile site" else "Desktop site") },
-            onClick = {
-                onDismiss()
-                onToggleDesktop()
-            },
-            leadingIcon = { Icon(Icons.Rounded.Public, contentDescription = null) },
+        OverflowItem(
+            icon = Icons.Rounded.Public,
+            label = if (desktopMode) "Mobile site" else "Desktop site",
+            toggle = true,
+            checked = desktopMode,
+            onClick = onToggleDesktop,
         )
-        DropdownMenuItem(
-            text = { Text("Open in external browser") },
-            onClick = {
-                onDismiss()
-                onOpenExternal()
-            },
-            leadingIcon = { Icon(Icons.Rounded.OpenInNew, contentDescription = null) },
+        OverflowItem(
+            icon = Icons.Rounded.OpenInNew,
+            label = "Open in external browser",
+            enabled = hasPage,
+            onClick = onExternal,
         )
-        DropdownMenuItem(
-            text = { Text("Home") },
-            onClick = {
-                onDismiss()
-                onNewTab()
-            },
-            leadingIcon = { Icon(Icons.Rounded.Home, contentDescription = null) },
+        OverflowItem(Icons.Rounded.Home, "Home", onClick = onHome)
+        OverflowDivider()
+
+        OverflowItem(Icons.Rounded.Download, "Downloads", onClick = onDownloads)
+        OverflowItem(Icons.Rounded.Settings, "Settings", onClick = onSettings)
+        OverflowItem(
+            icon = Icons.Rounded.Tab,
+            label = "Tab button long-press",
+            subtitle = quickActionLabel(quickAction),
+            onClick = onShortcut,
         )
-        HorizontalDivider()
-        DropdownMenuItem(
-            text = { Text("Downloads") },
-            onClick = {
-                onDismiss()
-                onOpenDownloads()
-            },
-            leadingIcon = { Icon(Icons.Rounded.Download, contentDescription = null) },
-        )
-        DropdownMenuItem(
-            text = { Text("Settings") },
-            onClick = {
-                onDismiss()
-                onOpenSettings()
-            },
-            leadingIcon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
-        )
-        DropdownMenuItem(
-            text = { Text("Toolbar shortcut") },
-            onClick = {
-                onDismiss()
-                onChangeShortcut()
-            },
-            leadingIcon = { Icon(Icons.Rounded.Tab, contentDescription = null) },
-        )
-        HorizontalDivider()
-        DropdownMenuItem(
-            text = { Text("Clear browsing data", color = MaterialTheme.colorScheme.error) },
-            onClick = {
-                onDismiss()
-                onClearData()
-            },
-            leadingIcon = {
-                Icon(
-                    Icons.Rounded.Delete,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error,
-                )
-            },
+        OverflowDivider()
+        OverflowItem(
+            icon = Icons.Rounded.Delete,
+            label = "Clear browsing data",
+            onClick = onClearData,
         )
     }
+}
+
+@Composable
+private fun RowScope.OverflowTopIcon(
+    icon: ImageVector,
+    description: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .weight(1f)
+            .fillMaxHeight()
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = description,
+            tint = FourDmPalette.Icon.copy(alpha = if (enabled) 1f else 0.35f),
+            modifier = Modifier.size(24.dp),
+        )
+    }
+}
+
+@Composable
+private fun OverflowItem(
+    icon: ImageVector,
+    label: String,
+    subtitle: String? = null,
+    enabled: Boolean = true,
+    toggle: Boolean = false,
+    checked: Boolean = false,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(if (subtitle == null) 48.dp else 64.dp)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = FourDmPalette.Icon.copy(alpha = if (enabled) 1f else 0.35f),
+            modifier = Modifier.size(24.dp),
+        )
+        Spacer(Modifier.width(16.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = label,
+                color = FourDmPalette.TextPrimary.copy(alpha = if (enabled) 1f else 0.35f),
+                fontSize = 16.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    color = FourDmPalette.TextSecondary,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (toggle) {
+            Checkbox(
+                checked = checked,
+                onCheckedChange = null,
+                colors = CheckboxDefaults.colors(
+                    checkedColor = FourDmPalette.PurpleAction,
+                    checkmarkColor = FourDmPalette.White,
+                    uncheckedColor = FourDmPalette.Icon,
+                ),
+            )
+        }
+    }
+}
+
+@Composable
+private fun OverflowDivider() {
+    HorizontalDivider(thickness = 1.dp, color = FourDmPalette.Divider)
 }
 
 internal fun quickActionLabel(action: BrowserQuickAction): String = when (action) {
