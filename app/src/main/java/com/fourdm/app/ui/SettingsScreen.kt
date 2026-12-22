@@ -1,5 +1,7 @@
 package com.fourdm.app.ui
 
+import android.app.TimePickerDialog
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,8 +27,10 @@ import androidx.compose.material.icons.rounded.FileCopy
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Tab
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -37,22 +41,30 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.util.Locale
 import com.fourdm.app.BuildConfig
 import com.fourdm.app.data.BrowserQuickAction
 import com.fourdm.app.data.ConflictPolicy
@@ -71,6 +83,18 @@ fun SettingsScreen(
     onQuickActionChange: (BrowserQuickAction) -> Unit,
     hasStorageAccess: Boolean,
     onRequestStorageAccess: () -> Unit,
+    wifiOnly: Boolean,
+    onWifiOnlyChange: (Boolean) -> Unit,
+    proxyHost: String,
+    onProxyHostChange: (String) -> Unit,
+    proxyPort: Int,
+    onProxyPortChange: (Int) -> Unit,
+    scheduleEnabled: Boolean,
+    onScheduleEnabledChange: (Boolean) -> Unit,
+    scheduleStart: String,
+    onScheduleStartChange: (String) -> Unit,
+    scheduleStop: String,
+    onScheduleStopChange: (String) -> Unit,
     updateState: UpdateState,
     onCheckForUpdates: () -> Unit,
     onBack: () -> Unit,
@@ -79,6 +103,22 @@ fun SettingsScreen(
     val context = LocalContext.current
     val storagePath = remember(hasStorageAccess) {
         StorageAccess.downloadDirectory(context).absolutePath
+    }
+    var portText by remember(proxyPort) { mutableStateOf(proxyPort.toString()) }
+
+    fun pickTime(current: String, onPicked: (String) -> Unit) {
+        val parts = current.split(':')
+        val hour = parts.getOrNull(0)?.toIntOrNull() ?: 0
+        val minute = parts.getOrNull(1)?.toIntOrNull() ?: 0
+        TimePickerDialog(
+            context,
+            { _, pickedHour, pickedMinute ->
+                onPicked(String.format(Locale.US, "%02d:%02d", pickedHour, pickedMinute))
+            },
+            hour,
+            minute,
+            true,
+        ).show()
     }
 
     Column(modifier = modifier.fillMaxSize()) {
@@ -273,6 +313,92 @@ fun SettingsScreen(
         }
 
         item {
+            SectionHeader(title = "Network")
+        }
+        item {
+            SettingsCard(icon = Icons.Rounded.Wifi) {
+                Text(
+                    text = "Connection",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onWifiOnlyChange(!wifiOnly) }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Wi-Fi only", fontSize = 16.sp)
+                        Text(
+                            text = "Pause downloads on mobile data and resume on Wi-Fi.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(checked = wifiOnly, onCheckedChange = null)
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = proxyHost,
+                    onValueChange = onProxyHostChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("HTTP proxy host") },
+                    placeholder = { Text("leave empty for direct") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = portText,
+                    onValueChange = { value ->
+                        val digits = value.filter(Char::isDigit).take(5)
+                        portText = digits
+                        digits.toIntOrNull()?.takeIf { it in 1..65535 }?.let(onProxyPortChange)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Proxy port") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+            }
+        }
+
+        item {
+            SectionHeader(title = "Schedule")
+        }
+        item {
+            SettingsCard(icon = Icons.Rounded.Schedule) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onScheduleEnabledChange(!scheduleEnabled) },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Scheduled queue", fontSize = 16.sp)
+                        Text(
+                            text = "Start and stop downloads at chosen times.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(checked = scheduleEnabled, onCheckedChange = null)
+                }
+                if (scheduleEnabled) {
+                    Spacer(Modifier.height(8.dp))
+                    ScheduleTimeRow("Start time", scheduleStart) {
+                        pickTime(scheduleStart, onScheduleStartChange)
+                    }
+                    ScheduleTimeRow("Stop time", scheduleStop) {
+                        pickTime(scheduleStop, onScheduleStopChange)
+                    }
+                }
+            }
+        }
+
+        item {
             SectionHeader(title = "Updates")
         }
         item {
@@ -400,6 +526,33 @@ private fun SectionHeader(title: String) {
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(start = 4.dp, top = 8.dp),
     )
+}
+
+@Composable
+private fun ScheduleTimeRow(
+    label: String,
+    value: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            fontSize = 15.sp,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = value,
+            color = FourDmPalette.PurpleAction,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Medium,
+        )
+    }
 }
 
 @Composable

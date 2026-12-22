@@ -53,6 +53,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.core.view.WindowCompat
 import com.fourdm.app.BuildConfig
+import com.fourdm.app.download.ScheduleManager
 import com.fourdm.app.storage.StorageAccess
 import com.fourdm.app.ui.theme.FourDmPalette
 
@@ -82,6 +83,12 @@ fun FourDmRoot(viewModel: DownloadsViewModel) {
     val maxDownloads by viewModel.maxConcurrentDownloads.collectAsStateWithLifecycle()
     val maxParts by viewModel.maxParts.collectAsStateWithLifecycle()
     val speedLimit by viewModel.speedLimitBytesPerSec.collectAsStateWithLifecycle()
+    val wifiOnly by viewModel.wifiOnly.collectAsStateWithLifecycle()
+    val proxyHost by viewModel.proxyHost.collectAsStateWithLifecycle()
+    val proxyPort by viewModel.proxyPort.collectAsStateWithLifecycle()
+    val scheduleEnabled by viewModel.scheduleEnabled.collectAsStateWithLifecycle()
+    val scheduleStart by viewModel.scheduleStart.collectAsStateWithLifecycle()
+    val scheduleStop by viewModel.scheduleStop.collectAsStateWithLifecycle()
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
 
     val browser = remember(context) {
@@ -97,6 +104,10 @@ fun FourDmRoot(viewModel: DownloadsViewModel) {
         val tab = browser.activeTab
         if (tab != null) tab.loadUrl(target) else browser.newTab(target)
         viewModel.consumePendingBrowserUrl()
+    }
+
+    LaunchedEffect(scheduleEnabled, scheduleStart, scheduleStop) {
+        ScheduleManager.schedule(context, scheduleEnabled, scheduleStart, scheduleStop)
     }
 
     var hasStorageAccess by remember { mutableStateOf(StorageAccess.hasDownloadAccess(context)) }
@@ -230,6 +241,18 @@ fun FourDmRoot(viewModel: DownloadsViewModel) {
                             onQuickActionChange = viewModel::setBrowserQuickAction,
                             hasStorageAccess = hasStorageAccess,
                             onRequestStorageAccess = { requestStorageAccess() },
+                            wifiOnly = wifiOnly,
+                            onWifiOnlyChange = viewModel::setWifiOnly,
+                            proxyHost = proxyHost,
+                            onProxyHostChange = viewModel::setProxyHost,
+                            proxyPort = proxyPort,
+                            onProxyPortChange = viewModel::setProxyPort,
+                            scheduleEnabled = scheduleEnabled,
+                            onScheduleEnabledChange = viewModel::setScheduleEnabled,
+                            scheduleStart = scheduleStart,
+                            onScheduleStartChange = viewModel::setScheduleStart,
+                            scheduleStop = scheduleStop,
+                            onScheduleStopChange = viewModel::setScheduleStop,
                             updateState = updateState,
                             onCheckForUpdates = viewModel::checkForUpdates,
                             onBack = { screen = HomeScreen.BROWSER },

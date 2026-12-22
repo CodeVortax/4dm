@@ -22,12 +22,19 @@ class FourDmApp : Application() {
         DownloadRepository(database.downloadDao(), database.downloadPartDao())
     }
     val settingsRepository: SettingsRepository by lazy { SettingsRepository(this) }
-    val downloadEngine: DownloadEngine by lazy { DownloadEngine(this, repository) }
+    val downloadEngine: DownloadEngine by lazy {
+        DownloadEngine(this, repository, settingsRepository)
+    }
     val updateChecker: UpdateChecker by lazy { UpdateChecker() }
 
     override fun onCreate() {
         super.onCreate()
         appScope.launch { repository.pauseInterrupted() }
+    }
+
+    fun pauseAllDownloads() {
+        appScope.launch { repository.pauseInterrupted(System.currentTimeMillis()) }
+        downloadEngine.pauseAllActive()
     }
 
     fun pauseDownload(id: Long) {

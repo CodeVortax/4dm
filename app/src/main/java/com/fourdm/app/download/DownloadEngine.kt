@@ -1,13 +1,22 @@
 package com.fourdm.app.download
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.Uri
 import com.fourdm.app.data.ConflictPolicy
 import com.fourdm.app.data.DownloadEntity
 import com.fourdm.app.data.DownloadPartEntity
 import com.fourdm.app.data.DownloadRepository
 import com.fourdm.app.data.DownloadStatus
+import com.fourdm.app.data.SettingsRepository
 import com.fourdm.app.storage.StorageAccess
+import java.net.InetSocketAddress
+import java.net.Proxy
+import kotlin.coroutines.resume
+import kotlin.math.min
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DisposableHandle
@@ -21,8 +30,11 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.OkHttpClient
@@ -35,7 +47,6 @@ import java.nio.channels.FileChannel
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
-import kotlin.math.min
 
 /**
  * Resumable HTTP download engine with optional multi-part transfers.
@@ -49,15 +60,10 @@ import kotlin.math.min
 class DownloadEngine(
     private val context: Context,
     private val repository: DownloadRepository,
+    private val settingsRepository: SettingsRepository,
 ) {
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(30, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .writeTimeout(30, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .followSslRedirects(true)
-        .retryOnConnectionFailure(true)
-        .build()
+    @Volatile
+    private var client: OkHttpClient = buildClient(null)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val activeJobs = ConcurrentHashMap<Long, Job>()
@@ -81,20 +87,85 @@ class DownloadEngine(
     }
 
     /**
-     * Processes queued downloads until the queue is empty.
-     * Should be called from a single service worker.
+     * Processes queued downloads until the queue is empty. Up to five
+     * downloads may run at once, and Wi-Fi-only work waits for a Wi-Fi
+     * connection instead of failing.
      */
     suspend fun processQueue(onProgress: suspend (DownloadEntity) -> Unit) {
-        while (true) {
-            val task = repository.nextQueued() ?: return
-            val job = scope.launch(Dispatchers.IO) {
-                runDownload(task, onProgress)
+        val maxConcurrent = settingsRepository.maxConcurrentDownloads.first().coerceIn(1, 5)
+        val globalWifiOnly = settingsRepository.wifiOnly.first()
+        val proxyHost = settingsRepository.proxyHost.first()
+        val proxyPort = settingsRepository.proxyPort.first()
+        client = buildClient(
+            if (proxyHost.isNotBlank()) {
+                Proxy(Proxy.Type.HTTP, InetSocketAddress(proxyHost, proxyPort))
+            } else {
+                null
+            },
+        )
+
+        val semaphore = Semaphore(maxConcurrent)
+        coroutineScope {
+            while (true) {
+                semaphore.acquire()
+                val task = repository.nextQueued()
+                if (task == null) {
+                    semaphore.release()
+                    break
+                }
+
+                if (globalWifiOnly || task.wifiOnly) {
+                    try {
+                        awaitWifi()
+                    } catch (cancel: CancellationException) {
+                        semaphore.release()
+                        throw cancel
+                    }
+                    if (repository.getById(task.id)?.status != DownloadStatus.QUEUED) {
+                        semaphore.release()
+                        continue
+                    }
+                }
+
+                repository.updateStatus(task.id, DownloadStatus.DOWNLOADING, null)
+                val job = launch(Dispatchers.IO, start = kotlinx.coroutines.CoroutineStart.LAZY) {
+                    try {
+                        runDownload(task, onProgress)
+                    } finally {
+                        semaphore.release()
+                        activeJobs.remove(task.id)
+                    }
+                }
+                activeJobs[task.id] = job
+                job.start()
             }
-            activeJobs[task.id] = job
-            try {
-                job.join()
-            } finally {
-                activeJobs.remove(task.id)
+        }
+    }
+
+    private fun isWifiConnected(): Boolean {
+        val manager = context.getSystemService(ConnectivityManager::class.java) ?: return true
+        val capabilities = manager.getNetworkCapabilities(manager.activeNetwork) ?: return false
+        return capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+    }
+
+    private suspend fun awaitWifi() {
+        if (isWifiConnected()) return
+        val manager = context.getSystemService(ConnectivityManager::class.java) ?: return
+        suspendCancellableCoroutine { continuation ->
+            val callback = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    runCatching { manager.unregisterNetworkCallback(this) }
+                    if (continuation.isActive) continuation.resume(Unit)
+                }
+            }
+            manager.registerNetworkCallback(
+                NetworkRequest.Builder()
+                    .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                    .build(),
+                callback,
+            )
+            continuation.invokeOnCancellation {
+                runCatching { manager.unregisterNetworkCallback(callback) }
             }
         }
     }
@@ -118,6 +189,12 @@ class DownloadEngine(
         val task = prepareTask(initial)
         repository.updateStatus(task.id, DownloadStatus.DOWNLOADING, null)
 
+        val speedLimit = task.speedLimitBytesPerSec.takeIf { it > 0L }
+            ?: settingsRepository.speedLimitBytesPerSec.first()
+        val limiter = SpeedLimiter(speedLimit)
+        val partLimit = task.maxParts.takeIf { it > 0 }
+            ?: settingsRepository.maxParts.first()
+
         val existingParts = repository.getParts(task.id)
         if (existingParts.isNotEmpty()) {
             val total = task.totalBytes.takeIf { it > 0L }
@@ -126,6 +203,8 @@ class DownloadEngine(
                 task = task,
                 probe = RangeProbe(true, total, task.etag, task.lastModified),
                 onProgress = onProgress,
+                limiter = limiter,
+                maxParts = partLimit,
                 existingParts = existingParts,
             )
             return
@@ -140,9 +219,9 @@ class DownloadEngine(
         }
 
         if (probe.rangeSupported && probe.total >= MIN_MULTIPART_BYTES) {
-            runMultiPart(task, probe, onProgress)
+            runMultiPart(task, probe, onProgress, limiter, partLimit)
         } else {
-            runSingleStream(task, onProgress)
+            runSingleStream(task, onProgress, limiter)
         }
     }
 
@@ -239,11 +318,13 @@ class DownloadEngine(
         task: DownloadEntity,
         probe: RangeProbe,
         onProgress: suspend (DownloadEntity) -> Unit,
+        limiter: SpeedLimiter,
+        maxParts: Int,
         existingParts: List<DownloadPartEntity>? = null,
     ) {
         val total = probe.total
         if (total <= 0L) {
-            runSingleStream(task, onProgress)
+            runSingleStream(task, onProgress, limiter)
             return
         }
 
@@ -282,7 +363,7 @@ class DownloadEngine(
 
             raf.setLength(total)
             val prefix = task.downloadedBytes.coerceIn(0L, total - 1L)
-            val created = buildParts(task.id, total, prefix)
+            val created = buildParts(task.id, total, prefix, maxParts)
             val ids = repository.insertParts(created)
             parts = created.mapIndexed { index, part -> part.copy(id = ids[index]) }
         } else if (file.length() < total) {
@@ -305,7 +386,7 @@ class DownloadEngine(
                     }
                     .map { part ->
                         async(Dispatchers.IO) {
-                            downloadPart(task, part, total, channel, aggregate)
+                            downloadPart(task, part, total, channel, aggregate, limiter)
                         }
                     }
                     .awaitAll()
@@ -352,6 +433,7 @@ class DownloadEngine(
         downloadId: Long,
         total: Long,
         prefix: Long,
+        maxParts: Int,
     ): List<DownloadPartEntity> {
         val parts = mutableListOf<DownloadPartEntity>()
         if (prefix > 0L) {
@@ -371,7 +453,7 @@ class DownloadEngine(
         if (remaining <= 0L) return parts
 
         val reserved = if (prefix > 0L) 1 else 0
-        val available = (MAX_PARTS - reserved).coerceAtLeast(1)
+        val available = (maxParts.coerceIn(1, 32) - reserved).coerceAtLeast(1)
         val count = min(available, (remaining / MIN_PART_BYTES).toInt().coerceAtLeast(1))
         val chunk = remaining / count
         var start = prefix
@@ -396,6 +478,7 @@ class DownloadEngine(
         total: Long,
         channel: FileChannel,
         aggregate: AtomicLong,
+        limiter: SpeedLimiter,
     ) {
         val length = part.endByte - part.startByte + 1L
         var downloaded = part.downloadedBytes.coerceIn(0L, length)
@@ -458,6 +541,7 @@ class DownloadEngine(
                         position += read
                         downloaded += read
                         aggregate.addAndGet(read.toLong())
+                        limiter.acquire(read)
 
                         val now = System.currentTimeMillis()
                         if (now - lastPersist >= PERSIST_INTERVAL_MS) {
@@ -491,13 +575,13 @@ class DownloadEngine(
                     throw CancellationException()
                 }
                 attempt++
-                if (attempt >= MAX_PART_RETRIES) {
+                if (!task.retryEnabled || attempt >= MAX_PART_RETRIES) {
                     throw IOException(
                         "Part ${part.partIndex + 1} failed: ${t.message ?: "network error"}",
                         t,
                     )
                 }
-                delay(RETRY_BASE_MS * attempt)
+                delay(RETRY_BASE_MS * (1L shl (attempt - 1)).coerceAtMost(16_000L))
             } finally {
                 completion?.dispose()
                 call?.let { unregisterCall(task.id, it) }
@@ -547,6 +631,7 @@ class DownloadEngine(
     private suspend fun runSingleStream(
         task: DownloadEntity,
         onProgress: suspend (DownloadEntity) -> Unit,
+        limiter: SpeedLimiter,
     ) {
         var raf: RandomAccessFile? = null
         var call: Call? = null
@@ -621,6 +706,7 @@ class DownloadEngine(
                     if (read == -1) break
                     output.write(buffer, 0, read)
                     downloaded += read
+                    limiter.acquire(read)
 
                     val now = System.currentTimeMillis()
                     if (now - lastSampleTime >= SAMPLE_INTERVAL_MS) {
@@ -714,6 +800,19 @@ class DownloadEngine(
         }
     }
 
+    private fun buildClient(proxyConfig: Proxy?): OkHttpClient =
+        OkHttpClient.Builder()
+            .connectTimeout(30, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .retryOnConnectionFailure(true)
+            .apply {
+                if (proxyConfig != null) proxy(proxyConfig)
+            }
+            .build()
+
     private fun baseRequest(task: DownloadEntity): Request.Builder {
         val builder = Request.Builder()
             .url(task.url)
@@ -797,10 +896,9 @@ class DownloadEngine(
         private const val SAMPLE_INTERVAL_MS = 500L
         private const val PERSIST_INTERVAL_MS = 500L
         private const val NOTIFY_INTERVAL_MS = 800L
-        private const val MAX_PARTS = 8
         private const val MIN_PART_BYTES = 1024L * 1024L
         private const val MIN_MULTIPART_BYTES = 2L * 1024L * 1024L
-        private const val MAX_PART_RETRIES = 3
+        private const val MAX_PART_RETRIES = 5
         private const val RETRY_BASE_MS = 1000L
 
         private val CONTENT_RANGE_TOTAL = Regex("bytes\\s+\\d+-\\d+/(\\d+)")
