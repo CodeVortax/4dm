@@ -10,6 +10,7 @@ import com.fourdm.app.data.Bookmark
 import com.fourdm.app.data.BrowserQuickAction
 import com.fourdm.app.data.ConflictPolicy
 import com.fourdm.app.data.DownloadEntity
+import com.fourdm.app.data.DownloadStatus
 import com.fourdm.app.data.HistoryEntry
 import com.fourdm.app.download.DownloadEngine
 import com.fourdm.app.download.DownloadService
