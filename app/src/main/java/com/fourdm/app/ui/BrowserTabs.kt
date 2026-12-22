@@ -60,6 +60,7 @@ class BrowserTab(
     var canGoForward by mutableStateOf(false)
     var errorMessage by mutableStateOf<String?>(null)
     var longPressUrl by mutableStateOf<String?>(null)
+    var onScrollChanged: ((oldY: Int, newY: Int) -> Unit)? = null
 
     private val appContext: Context = context.applicationContext
     private var defaultUserAgent: String = DESKTOP_USER_AGENT
@@ -210,6 +211,10 @@ class BrowserTab(
                 view.invalidate()
                 view.requestLayout()
             }
+        }
+
+        view.setOnScrollChangeListener { _, _, scrollY, oldScrollY ->
+            onScrollChanged?.invoke(oldScrollY, scrollY)
         }
     }
 

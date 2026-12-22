@@ -6,6 +6,10 @@ import android.content.Context
 import android.content.Intent
 import android.webkit.MimeTypeMap
 import android.widget.Toast
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,12 +28,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -71,7 +79,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -79,7 +89,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -87,6 +99,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -107,7 +120,10 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 
 private enum class DownloadSort(val label: String) {
     NEWEST("Newest first"),
@@ -117,6 +133,37 @@ private enum class DownloadSort(val label: String) {
     PROGRESS("Most complete"),
 }
 
+private fun matchesFilter(entity: DownloadEntity, filter: DownloadFilter): Boolean = when (filter) {
+    DownloadFilter.ALL -> true
+    DownloadFilter.ACTIVE ->
+        entity.status == DownloadStatus.DOWNLOADING ||
+            entity.status == DownloadStatus.QUEUED ||
+            entity.status == DownloadStatus.PAUSED
+    DownloadFilter.FINISHED -> entity.status == DownloadStatus.FINISHED
+    DownloadFilter.FAILED -> entity.status == DownloadStatus.FAILED
+}
+
+private fun matchesQuery(entity: DownloadEntity, needle: String): Boolean {
+    if (needle.isEmpty()) return true
+    return entity.fileName.contains(needle, true) ||
+        entity.url.contains(needle, true) ||
+        entity.mimeType?.contains(needle, true) == true
+}
+
+private fun sortDownloads(
+    downloads: List<DownloadEntity>,
+    sort: DownloadSort,
+): List<DownloadEntity> = when (sort) {
+    DownloadSort.NEWEST -> downloads.sortedByDescending { it.createdAt }
+    DownloadSort.OLDEST -> downloads.sortedBy { it.createdAt }
+    DownloadSort.NAME -> downloads.sortedBy { it.fileName.lowercase(Locale.ROOT) }
+    DownloadSort.SIZE -> downloads.sortedByDescending { it.totalBytes }
+    DownloadSort.PROGRESS -> downloads.sortedByDescending {
+        if (it.totalBytes > 0L) it.downloadedBytes.toDouble() / it.totalBytes else 0.0
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun DownloadsScreen(
     downloads: List<DownloadEntity>,
@@ -162,36 +209,32 @@ fun DownloadsScreen(
         )
     }
 
-    val filtered = remember(downloads, filter, query, sort) {
-        val base = when (filter) {
-            DownloadFilter.ALL -> downloads
-            DownloadFilter.ACTIVE -> downloads.filter {
-                it.status == DownloadStatus.DOWNLOADING ||
-                    it.status == DownloadStatus.QUEUED ||
-                    it.status == DownloadStatus.PAUSED
-            }
-            DownloadFilter.FINISHED -> downloads.filter { it.status == DownloadStatus.FINISHED }
-            DownloadFilter.FAILED -> downloads.filter { it.status == DownloadStatus.FAILED }
-        }
+    val pagerState = rememberPagerState(
+        initialPage = filter.ordinal,
+        pageCount = { DownloadFilter.entries.size },
+    )
+    val scope = rememberCoroutineScope()
+    val pages = remember(downloads, query, sort) {
         val needle = query.trim()
-        val searched = if (needle.isEmpty()) {
-            base
-        } else {
-            base.filter {
-                it.fileName.contains(needle, true) ||
-                    it.url.contains(needle, true) ||
-                    it.mimeType?.contains(needle, true) == true
-            }
+        DownloadFilter.entries.map { item ->
+            sortDownloads(
+                downloads.filter { matchesFilter(it, item) && matchesQuery(it, needle) },
+                sort,
+            )
         }
-        when (sort) {
-            DownloadSort.NEWEST -> searched.sortedByDescending { it.createdAt }
-            DownloadSort.OLDEST -> searched.sortedBy { it.createdAt }
-            DownloadSort.NAME -> searched.sortedBy { it.fileName.lowercase(Locale.ROOT) }
-            DownloadSort.SIZE -> searched.sortedByDescending { it.totalBytes }
-            DownloadSort.PROGRESS -> searched.sortedByDescending {
-                if (it.totalBytes > 0L) it.downloadedBytes.toDouble() / it.totalBytes else 0.0
-            }
+    }
+
+    LaunchedEffect(filter) {
+        if (pagerState.currentPage != filter.ordinal) {
+            pagerState.animateScrollToPage(filter.ordinal)
         }
+    }
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.currentPage to pagerState.isScrollInProgress }
+            .distinctUntilChanged()
+            .collect { (page, scrolling) ->
+                if (!scrolling) onFilterChange(DownloadFilter.entries[page])
+            }
     }
 
     val hasActive = downloads.any {
@@ -378,44 +421,53 @@ fun DownloadsScreen(
             }
 
             DownloadTabRow(
-                filter = filter,
+                pagerState = pagerState,
                 counts = counts,
-                onFilterChange = onFilterChange,
+                onTabClick = { index ->
+                    scope.launch { pagerState.animateScrollToPage(index) }
+                },
             )
 
-            if (filtered.isEmpty()) {
-                EmptyDownloads(
-                    filter = filter,
-                    hasDownloads = downloads.isNotEmpty(),
-                    isSearching = query.isNotBlank(),
-                    onAddClick = onAddClick,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                )
-            } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .background(FourDmPalette.Page),
-                    contentPadding = PaddingValues(bottom = 80.dp),
-                ) {
-                    itemsIndexed(filtered, key = { _, item -> item.id }) { index, entity ->
-                        DownloadRow(
-                            entity = entity,
-                            onPause = { onPause(entity.id) },
-                            onResume = { onResume(entity.id) },
-                            onRetry = { onRetry(entity.id) },
-                            onOpen = { openDownloadedFile(context, entity) },
-                            onDetails = { detailsTarget = entity },
-                            onDeleteRequest = { deleteTarget = entity },
-                        )
-                        if (index < filtered.lastIndex) {
-                            HorizontalDivider(
-                                thickness = 1.dp,
-                                color = FourDmPalette.Divider,
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+            ) { pageIndex ->
+                val pageFilter = DownloadFilter.entries[pageIndex]
+                val pageDownloads = pages[pageIndex]
+                if (pageDownloads.isEmpty()) {
+                    EmptyDownloads(
+                        filter = pageFilter,
+                        hasDownloads = downloads.isNotEmpty(),
+                        isSearching = query.isNotBlank(),
+                        onAddClick = onAddClick,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(FourDmPalette.Page),
+                        contentPadding = PaddingValues(bottom = 80.dp),
+                    ) {
+                        itemsIndexed(pageDownloads, key = { _, item -> item.id }) { index, entity ->
+                            DownloadRow(
+                                entity = entity,
+                                onPause = { onPause(entity.id) },
+                                onResume = { onResume(entity.id) },
+                                onRetry = { onRetry(entity.id) },
+                                onOpen = { openDownloadedFile(context, entity) },
+                                onDetails = { detailsTarget = entity },
+                                onDeleteRequest = { deleteTarget = entity },
+                                modifier = Modifier.animateItem(),
                             )
+                            if (index < pageDownloads.lastIndex) {
+                                HorizontalDivider(
+                                    thickness = 1.dp,
+                                    color = FourDmPalette.Divider,
+                                )
+                            }
                         }
                     }
                 }
@@ -551,49 +603,60 @@ private fun TopBarIcon(
 
 @Composable
 private fun DownloadTabRow(
-    filter: DownloadFilter,
+    pagerState: PagerState,
     counts: Map<DownloadFilter, Int>,
-    onFilterChange: (DownloadFilter) -> Unit,
+    onTabClick: (Int) -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(48.dp)
-            .background(FourDmPalette.Purple)
-            .horizontalScroll(rememberScrollState()),
+    ScrollableTabRow(
+        selectedTabIndex = pagerState.currentPage,
+        modifier = Modifier.fillMaxWidth(),
+        containerColor = FourDmPalette.Purple,
+        contentColor = FourDmPalette.White,
+        edgePadding = 0.dp,
+        divider = {},
+        indicator = { tabPositions ->
+            if (tabPositions.isNotEmpty()) {
+                val page = pagerState.currentPage.coerceIn(tabPositions.indices)
+                val offset = pagerState.currentPageOffsetFraction
+                val target = (page + if (offset >= 0f) 1 else -1)
+                    .coerceIn(tabPositions.indices)
+                val fraction = abs(offset).coerceIn(0f, 1f)
+                val left = tabPositions[page].left.value +
+                    (tabPositions[target].left.value - tabPositions[page].left.value) * fraction
+                val right = tabPositions[page].right.value +
+                    (tabPositions[target].right.value - tabPositions[page].right.value) * fraction
+                Box(
+                    modifier = Modifier
+                        .offset(x = left.dp)
+                        .width((right - left).dp)
+                        .height(3.dp)
+                        .background(FourDmPalette.Yellow),
+                )
+            }
+        },
     ) {
-        DownloadFilter.entries.forEach { item ->
-            val selected = filter == item
+        DownloadFilter.entries.forEachIndexed { index, item ->
+            val selected = pagerState.currentPage == index
             val label = when (item) {
                 DownloadFilter.ALL -> "ALL"
                 DownloadFilter.ACTIVE -> "DOWNLOADING"
                 DownloadFilter.FINISHED -> "FINISHED"
                 DownloadFilter.FAILED -> "ERROR"
             }
-            Box(
-                modifier = Modifier
-                    .height(48.dp)
-                    .clickable { onFilterChange(item) }
-                    .padding(horizontal = 16.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "$label (${counts[item] ?: 0})",
-                    color = if (selected) FourDmPalette.White else FourDmPalette.UnselectedTab,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                )
-                if (selected) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .height(3.dp)
-                            .background(FourDmPalette.Yellow),
+            Tab(
+                selected = selected,
+                onClick = { onTabClick(index) },
+                modifier = Modifier.height(48.dp),
+                text = {
+                    Text(
+                        text = "$label (${counts[item] ?: 0})",
+                        color = if (selected) FourDmPalette.White else FourDmPalette.UnselectedTab,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
                     )
-                }
-            }
+                },
+            )
         }
     }
 }
@@ -608,30 +671,41 @@ private fun DownloadRow(
     onOpen: () -> Unit,
     onDetails: () -> Unit,
     onDeleteRequest: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     var finishedMenu by remember { mutableStateOf(false) }
     val status = entity.status
     val finished = status == DownloadStatus.FINISHED
     val resumeYes = status == DownloadStatus.PAUSED || status == DownloadStatus.FAILED
-    val rowBackground = if (finished) FourDmPalette.CompletedRow else FourDmPalette.Page
+    val rowBackground by animateColorAsState(
+        targetValue = if (finished) FourDmPalette.CompletedRow else FourDmPalette.Page,
+        animationSpec = tween(400),
+        label = "downloadRowColor",
+    )
     val fraction = if (entity.totalBytes > 0L) {
         (entity.downloadedBytes.toFloat() / entity.totalBytes.toFloat()).coerceIn(0f, 1f)
     } else {
         0f
     }
+    val animatedFraction by animateFloatAsState(
+        targetValue = fraction,
+        animationSpec = tween(300),
+        label = "downloadProgress",
+    )
+    val percent = (animatedFraction * 100f).roundToInt()
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 70.dp)
             .background(rowBackground),
     ) {
-        if (!finished && fraction > 0f) {
+        if (!finished && animatedFraction > 0f) {
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
-                    .fillMaxWidth(fraction)
+                    .fillMaxWidth(animatedFraction)
                     .background(FourDmPalette.Purple.copy(alpha = 0.06f)),
             )
         }
@@ -673,7 +747,7 @@ private fun DownloadRow(
                 Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = rowLeft(entity),
+                        text = rowLeft(entity, percent),
                         color = FourDmPalette.TextSecondary,
                         fontSize = 11.sp,
                         maxLines = 1,
@@ -793,12 +867,18 @@ private fun CircleRowAction(
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = description,
-            tint = FourDmPalette.TextSecondary,
-            modifier = Modifier.size(20.dp),
-        )
+        Crossfade(
+            targetState = icon,
+            animationSpec = tween(150),
+            label = "rowActionIcon",
+        ) { currentIcon ->
+            Icon(
+                imageVector = currentIcon,
+                contentDescription = description,
+                tint = FourDmPalette.TextSecondary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
     }
 }
 
@@ -867,10 +947,28 @@ private fun DownloadDetailsDialog(
     val file = remember(entity.filePath) { File(entity.filePath) }
     val exists = remember(file, entity.updatedAt) { file.exists() }
     val dateFormat = remember { SimpleDateFormat("MMM d, yyyy • HH:mm", Locale.getDefault()) }
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { shown = true }
+    val dialogScale by animateFloatAsState(
+        targetValue = if (shown) 1f else 0.9f,
+        animationSpec = tween(180),
+        label = "detailsScale",
+    )
+    val dialogAlpha by animateFloatAsState(
+        targetValue = if (shown) 1f else 0f,
+        animationSpec = tween(180),
+        label = "detailsAlpha",
+    )
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            modifier = Modifier.width(310.dp),
+            modifier = Modifier
+                .width(310.dp)
+                .graphicsLayer(
+                    scaleX = dialogScale,
+                    scaleY = dialogScale,
+                    alpha = dialogAlpha,
+                ),
             shape = RoundedCornerShape(2.dp),
             color = FourDmPalette.Page,
         ) {
@@ -975,12 +1073,7 @@ private fun statusLine(entity: DownloadEntity): String = when (entity.status) {
     DownloadStatus.FAILED -> "Error"
 }
 
-private fun rowLeft(entity: DownloadEntity): String {
-    val percent = if (entity.totalBytes > 0L) {
-        ((entity.downloadedBytes.toFloat() / entity.totalBytes) * 100f).roundToInt()
-    } else {
-        0
-    }
+private fun rowLeft(entity: DownloadEntity, percent: Int): String {
     val size = if (entity.totalBytes > 0L) entity.totalBytes else entity.downloadedBytes
     return "$percent% | ${Format.bytes(size)}"
 }

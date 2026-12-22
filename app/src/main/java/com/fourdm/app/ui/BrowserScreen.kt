@@ -122,6 +122,7 @@ fun BrowserScreen(
     var grabberItems by remember { mutableStateOf<List<GrabbedItem>?>(null) }
     var savingPage by remember { mutableStateOf(false) }
     var grabbing by remember { mutableStateOf(false) }
+    var toolbarVisible by remember { mutableStateOf(true) }
 
     val isBookmarked = bookmarks.any { it.url == activeTab.url }
     val hasOverlay = showTabs || showBookmarks || showHistory || showSavedPages ||
@@ -132,6 +133,14 @@ fun BrowserScreen(
         focusManager.clearFocus()
         addressFocused = false
         addressText = if (activeTab.isHome) "" else activeTab.url
+        toolbarVisible = true
+        activeTab.onScrollChanged = { oldY, newY ->
+            if (newY > oldY + 8 && newY > 80) {
+                toolbarVisible = false
+            } else if (newY < oldY - 8) {
+                toolbarVisible = true
+            }
+        }
     }
 
     LaunchedEffect(activeTab.url, activeTab.isHome) {
@@ -272,6 +281,7 @@ fun BrowserScreen(
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             BrowserToolbar(
+                toolbarVisible = toolbarVisible,
                 tabCount = controller.tabs.size,
                 address = addressText,
                 onAddressChange = { addressText = it },
