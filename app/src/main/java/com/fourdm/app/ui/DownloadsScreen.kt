@@ -193,6 +193,14 @@ fun DownloadsScreen(
     onDelete: (Long) -> Unit,
     onAddClick: () -> Unit,
     onAddUrls: (List<String>) -> Unit,
+    saveLocation: String,
+    onSaveLocationChange: (String) -> Unit,
+    maxDownloads: Int,
+    onMaxDownloadsChange: (Int) -> Unit,
+    maxParts: Int,
+    onMaxPartsChange: (Int) -> Unit,
+    speedLimit: Long,
+    onSpeedLimitChange: (Long) -> Unit,
     onOpenBrowser: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
@@ -207,7 +215,8 @@ fun DownloadsScreen(
     var query by remember { mutableStateOf("") }
     var searchActive by remember { mutableStateOf(false) }
     var sort by remember { mutableStateOf(DownloadSort.NEWEST) }
-    var appMenu by remember { mutableStateOf(false) }
+    var selectedType by remember { mutableStateOf(DownloadType.EVERYTHING) }
+    var showNavigationDrawer by remember { mutableStateOf(false) }
     var sortMenu by remember { mutableStateOf(false) }
     var overflowMenu by remember { mutableStateOf(false) }
     var aboutDialog by remember { mutableStateOf(false) }
@@ -251,7 +260,9 @@ fun DownloadsScreen(
         }
     }
 
-    BackHandler(enabled = speedDialOpen) { speedDialOpen = false }
+    BackHandler(enabled = speedDialOpen || showNavigationDrawer) {
+        if (speedDialOpen) speedDialOpen = false else showNavigationDrawer = false
+    }
 
     LaunchedEffect(searchActive) {
         if (searchActive) searchFocus.requestFocus() else focusManager.clearFocus()
@@ -275,11 +286,15 @@ fun DownloadsScreen(
         pageCount = { DownloadFilter.entries.size },
     )
     val scope = rememberCoroutineScope()
-    val pages = remember(downloads, query, sort) {
+    val pages = remember(downloads, query, sort, selectedType) {
         val needle = query.trim()
         DownloadFilter.entries.map { item ->
             sortDownloads(
-                downloads.filter { matchesFilter(it, item) && matchesQuery(it, needle) },
+                downloads.filter {
+                    matchesFilter(it, item) &&
+                        selectedType.matches(it) &&
+                        matchesQuery(it, needle)
+                },
                 sort,
             )
         }
@@ -321,34 +336,8 @@ fun DownloadsScreen(
                             .padding(horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box {
-                            TopBarIcon(Icons.Rounded.Menu, "Open app menu") { appMenu = true }
-                            DropdownMenu(expanded = appMenu, onDismissRequest = { appMenu = false }) {
-                                DropdownMenuItem(
-                                    text = { Text("Browser") },
-                                    onClick = {
-                                        appMenu = false
-                                        onOpenBrowser()
-                                    },
-                                    leadingIcon = { Icon(Icons.Rounded.Public, contentDescription = null) },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Settings") },
-                                    onClick = {
-                                        appMenu = false
-                                        onOpenSettings()
-                                    },
-                                    leadingIcon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("About 4DM") },
-                                    onClick = {
-                                        appMenu = false
-                                        aboutDialog = true
-                                    },
-                                    leadingIcon = { Icon(Icons.Rounded.Info, contentDescription = null) },
-                                )
-                            }
+                        TopBarIcon(Icons.Rounded.Menu, "Open navigation drawer") {
+                            showNavigationDrawer = true
                         }
 
                         if (searchActive) {
@@ -473,6 +462,14 @@ fun DownloadsScreen(
                                             onOpenSettings()
                                         },
                                         leadingIcon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("About 4DM") },
+                                        onClick = {
+                                            overflowMenu = false
+                                            aboutDialog = true
+                                        },
+                                        leadingIcon = { Icon(Icons.Rounded.Info, contentDescription = null) },
                                     )
                                 }
                             }
@@ -624,6 +621,28 @@ fun DownloadsScreen(
                         .rotate(rotation),
                 )
             }
+        }
+
+        AnimatedVisibility(
+            visible = showNavigationDrawer,
+            enter = fadeIn(),
+            exit = fadeOut(),
+        ) {
+            DownloadsNavigationDrawer(
+                downloads = downloads,
+                selectedType = selectedType,
+                onTypeSelected = { selectedType = it },
+                saveLocation = saveLocation,
+                onSaveLocationChange = onSaveLocationChange,
+                maxDownloads = maxDownloads,
+                onMaxDownloadsChange = onMaxDownloadsChange,
+                maxParts = maxParts,
+                onMaxPartsChange = onMaxPartsChange,
+                speedLimit = speedLimit,
+                onSpeedLimitChange = onSpeedLimitChange,
+                onOpenSettings = onOpenSettings,
+                onDismiss = { showNavigationDrawer = false },
+            )
         }
     }
 

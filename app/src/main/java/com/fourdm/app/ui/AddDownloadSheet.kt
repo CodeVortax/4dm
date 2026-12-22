@@ -574,7 +574,7 @@ private fun SettingCheck(
 }
 
 @Composable
-private fun FolderPickerDialog(
+internal fun FolderPickerDialog(
     start: File,
     onPick: (File) -> Unit,
     onDismiss: () -> Unit,

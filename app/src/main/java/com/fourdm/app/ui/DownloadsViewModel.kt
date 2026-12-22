@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
@@ -92,6 +93,36 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
     val history: StateFlow<List<HistoryEntry>> = app.settingsRepository.history
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val saveLocationPath: StateFlow<String?> = app.settingsRepository.saveLocationPath
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val maxConcurrentDownloads: StateFlow<Int> = app.settingsRepository.maxConcurrentDownloads
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 1)
+
+    val maxParts: StateFlow<Int> = app.settingsRepository.maxParts
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 8)
+
+    val speedLimitBytesPerSec: StateFlow<Long> = app.settingsRepository.speedLimitBytesPerSec
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
+
+    val wifiOnly: StateFlow<Boolean> = app.settingsRepository.wifiOnly
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    val proxyHost: StateFlow<String> = app.settingsRepository.proxyHost
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+
+    val proxyPort: StateFlow<Int> = app.settingsRepository.proxyPort
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 8080)
+
+    val scheduleEnabled: StateFlow<Boolean> = app.settingsRepository.scheduleEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    val scheduleStart: StateFlow<String> = app.settingsRepository.scheduleStart
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "00:00")
+
+    val scheduleStop: StateFlow<String> = app.settingsRepository.scheduleStop
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "00:00")
+
     private val _filter = MutableStateFlow(DownloadFilter.ALL)
     val filter: StateFlow<DownloadFilter> = _filter.asStateFlow()
 
@@ -126,6 +157,46 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun setBrowserQuickAction(action: BrowserQuickAction) {
         viewModelScope.launch { app.settingsRepository.setBrowserQuickAction(action) }
+    }
+
+    fun setSaveLocation(path: String?) {
+        viewModelScope.launch { app.settingsRepository.setSaveLocation(path) }
+    }
+
+    fun setMaxConcurrentDownloads(value: Int) {
+        viewModelScope.launch { app.settingsRepository.setMaxConcurrentDownloads(value) }
+    }
+
+    fun setMaxParts(value: Int) {
+        viewModelScope.launch { app.settingsRepository.setMaxParts(value) }
+    }
+
+    fun setSpeedLimitBytesPerSec(value: Long) {
+        viewModelScope.launch { app.settingsRepository.setSpeedLimitBytesPerSec(value) }
+    }
+
+    fun setWifiOnly(value: Boolean) {
+        viewModelScope.launch { app.settingsRepository.setWifiOnly(value) }
+    }
+
+    fun setProxyHost(value: String) {
+        viewModelScope.launch { app.settingsRepository.setProxyHost(value) }
+    }
+
+    fun setProxyPort(value: Int) {
+        viewModelScope.launch { app.settingsRepository.setProxyPort(value) }
+    }
+
+    fun setScheduleEnabled(value: Boolean) {
+        viewModelScope.launch { app.settingsRepository.setScheduleEnabled(value) }
+    }
+
+    fun setScheduleStart(value: String) {
+        viewModelScope.launch { app.settingsRepository.setScheduleStart(value) }
+    }
+
+    fun setScheduleStop(value: String) {
+        viewModelScope.launch { app.settingsRepository.setScheduleStop(value) }
     }
 
     fun toggleBookmark(url: String, title: String) {
@@ -189,6 +260,7 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
 
         viewModelScope.launch(Dispatchers.IO) {
             val requestedDir = request.destinationDirectory
+                ?: app.settingsRepository.saveLocationPath.first()?.let(::File)
             val dir = requestedDir
                 ?.takeIf { it.exists() || runCatching { it.mkdirs() }.getOrDefault(false) }
                 ?: StorageAccess.downloadDirectory(app)

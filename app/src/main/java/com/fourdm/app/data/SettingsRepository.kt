@@ -2,8 +2,11 @@ package com.fourdm.app.data
 
 import android.content.Context
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -21,6 +24,16 @@ class SettingsRepository(private val context: Context) {
     private val quickActionKey = stringPreferencesKey("browser_quick_action")
     private val bookmarksKey = stringPreferencesKey("browser_bookmarks")
     private val historyKey = stringPreferencesKey("browser_history")
+    private val saveLocationKey = stringPreferencesKey("save_location")
+    private val maxDownloadsKey = intPreferencesKey("max_downloads")
+    private val maxPartsKey = intPreferencesKey("max_parts")
+    private val speedLimitKey = longPreferencesKey("speed_limit")
+    private val wifiOnlyKey = booleanPreferencesKey("wifi_only")
+    private val proxyHostKey = stringPreferencesKey("proxy_host")
+    private val proxyPortKey = intPreferencesKey("proxy_port")
+    private val scheduleEnabledKey = booleanPreferencesKey("schedule_enabled")
+    private val scheduleStartKey = stringPreferencesKey("schedule_start")
+    private val scheduleStopKey = stringPreferencesKey("schedule_stop")
 
     private val preferences: Flow<Preferences> = context.dataStore.data
         .catch { throwable ->
@@ -47,6 +60,32 @@ class SettingsRepository(private val context: Context) {
     val history: Flow<List<HistoryEntry>> = preferences.map { values ->
         parseHistory(values[historyKey])
     }
+
+    val saveLocationPath: Flow<String?> = preferences.map { it[saveLocationKey] }
+
+    val maxConcurrentDownloads: Flow<Int> = preferences.map {
+        (it[maxDownloadsKey] ?: 1).coerceIn(1, 5)
+    }
+
+    val maxParts: Flow<Int> = preferences.map {
+        (it[maxPartsKey] ?: 8).coerceIn(1, 32)
+    }
+
+    val speedLimitBytesPerSec: Flow<Long> = preferences.map {
+        (it[speedLimitKey] ?: 0L).coerceAtLeast(0L)
+    }
+
+    val wifiOnly: Flow<Boolean> = preferences.map { it[wifiOnlyKey] ?: false }
+
+    val proxyHost: Flow<String> = preferences.map { it[proxyHostKey].orEmpty() }
+
+    val proxyPort: Flow<Int> = preferences.map { (it[proxyPortKey] ?: 8080).coerceIn(1, 65535) }
+
+    val scheduleEnabled: Flow<Boolean> = preferences.map { it[scheduleEnabledKey] ?: false }
+
+    val scheduleStart: Flow<String> = preferences.map { it[scheduleStartKey] ?: "00:00" }
+
+    val scheduleStop: Flow<String> = preferences.map { it[scheduleStopKey] ?: "00:00" }
 
     suspend fun setThemeMode(mode: String) {
         context.dataStore.edit { values ->
@@ -123,6 +162,48 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun clearHistory() {
         context.dataStore.edit { values -> values.remove(historyKey) }
+    }
+
+    suspend fun setSaveLocation(path: String?) {
+        context.dataStore.edit { values ->
+            if (path.isNullOrBlank()) values.remove(saveLocationKey) else values[saveLocationKey] = path
+        }
+    }
+
+    suspend fun setMaxConcurrentDownloads(value: Int) {
+        context.dataStore.edit { it[maxDownloadsKey] = value.coerceIn(1, 5) }
+    }
+
+    suspend fun setMaxParts(value: Int) {
+        context.dataStore.edit { it[maxPartsKey] = value.coerceIn(1, 32) }
+    }
+
+    suspend fun setSpeedLimitBytesPerSec(value: Long) {
+        context.dataStore.edit { it[speedLimitKey] = value.coerceAtLeast(0L) }
+    }
+
+    suspend fun setWifiOnly(value: Boolean) {
+        context.dataStore.edit { it[wifiOnlyKey] = value }
+    }
+
+    suspend fun setProxyHost(value: String) {
+        context.dataStore.edit { it[proxyHostKey] = value.trim() }
+    }
+
+    suspend fun setProxyPort(value: Int) {
+        context.dataStore.edit { it[proxyPortKey] = value.coerceIn(1, 65535) }
+    }
+
+    suspend fun setScheduleEnabled(value: Boolean) {
+        context.dataStore.edit { it[scheduleEnabledKey] = value }
+    }
+
+    suspend fun setScheduleStart(value: String) {
+        context.dataStore.edit { it[scheduleStartKey] = value }
+    }
+
+    suspend fun setScheduleStop(value: String) {
+        context.dataStore.edit { it[scheduleStopKey] = value }
     }
 
     private fun parseBookmarks(raw: String?): List<Bookmark> {

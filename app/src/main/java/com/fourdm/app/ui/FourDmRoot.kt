@@ -78,6 +78,10 @@ fun FourDmRoot(viewModel: DownloadsViewModel) {
     val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
     val pendingBrowserUrl by viewModel.pendingBrowserUrl.collectAsStateWithLifecycle()
+    val saveLocationPath by viewModel.saveLocationPath.collectAsStateWithLifecycle()
+    val maxDownloads by viewModel.maxConcurrentDownloads.collectAsStateWithLifecycle()
+    val maxParts by viewModel.maxParts.collectAsStateWithLifecycle()
+    val speedLimit by viewModel.speedLimitBytesPerSec.collectAsStateWithLifecycle()
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
 
     val browser = remember(context) {
@@ -203,6 +207,15 @@ fun FourDmRoot(viewModel: DownloadsViewModel) {
                             onAddUrls = { urls ->
                                 urls.forEach { url -> viewModel.addDownload(url, conflictPolicy) }
                             },
+                            saveLocation = saveLocationPath
+                                ?: StorageAccess.downloadDirectory(context).absolutePath,
+                            onSaveLocationChange = viewModel::setSaveLocation,
+                            maxDownloads = maxDownloads,
+                            onMaxDownloadsChange = viewModel::setMaxConcurrentDownloads,
+                            maxParts = maxParts,
+                            onMaxPartsChange = viewModel::setMaxParts,
+                            speedLimit = speedLimit,
+                            onSpeedLimitChange = viewModel::setSpeedLimitBytesPerSec,
                             onOpenBrowser = { screen = HomeScreen.BROWSER },
                             onOpenSettings = { screen = HomeScreen.SETTINGS },
                             modifier = Modifier.fillMaxSize(),
