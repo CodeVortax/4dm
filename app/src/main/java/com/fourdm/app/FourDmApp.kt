@@ -33,7 +33,7 @@ class FourDmApp : Application() {
     }
 
     fun pauseAllDownloads() {
-        appScope.launch { repository.pauseInterrupted(System.currentTimeMillis()) }
+        appScope.launch { repository.pauseInterrupted() }
         downloadEngine.pauseAllActive()
     }
 
