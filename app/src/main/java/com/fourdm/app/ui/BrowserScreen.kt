@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -353,6 +354,7 @@ fun BrowserScreen(
                         .fillMaxHeight(),
                     color = FourDmPalette.White,
                     shadowElevation = 8.dp,
+                    shape = RoundedCornerShape(8.dp),
                 ) {
                     BrowserOverflowPanel(
                         canGoBack = activeTab.canGoBack,
@@ -567,7 +569,15 @@ fun BrowserScreen(
         if (showShortcutDialog) {
             AlertDialog(
                 onDismissRequest = { showShortcutDialog = false },
-                title = { Text("Tab button long-press") },
+                modifier = Modifier.width(310.dp),
+                title = {
+                    Text(
+                        text = "Tab button long-press",
+                        color = FourDmPalette.TextPrimary,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                },
                 text = {
                     Column {
                         BrowserQuickAction.entries.forEach { action ->
@@ -583,14 +593,18 @@ fun BrowserScreen(
                             ) {
                                 RadioButton(selected = quickAction == action, onClick = null)
                                 Spacer(Modifier.width(8.dp))
-                                Text(quickActionLabel(action))
+                                Text(
+                                    text = quickActionLabel(action),
+                                    color = FourDmPalette.TextPrimary,
+                                    fontSize = 16.sp,
+                                )
                             }
                         }
                         Spacer(Modifier.height(4.dp))
                         Text(
                             text = "A short press always opens tabs. This action runs when you hold the tab counter.",
-                            style = MaterialTheme.typography.bodySmall,
                             color = FourDmPalette.TextSecondary,
+                            fontSize = 16.sp,
                         )
                     }
                 },
@@ -606,10 +620,20 @@ fun BrowserScreen(
         if (pressedUrl != null) {
             AlertDialog(
                 onDismissRequest = { activeTab.longPressUrl = null },
-                title = { Text("Link") },
+                modifier = Modifier.width(310.dp),
+                title = {
+                    Text(
+                        text = "Link",
+                        color = FourDmPalette.TextPrimary,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                },
                 text = {
                     Text(
                         text = pressedUrl,
+                        color = FourDmPalette.TextSecondary,
+                        fontSize = 16.sp,
                         maxLines = 4,
                         overflow = TextOverflow.Ellipsis,
                     )

@@ -522,11 +522,17 @@ internal fun BrowserHomePage(
                             inner()
                         },
                     )
-                    IconButton(onClick = onSubmit, modifier = Modifier.size(40.dp)) {
+                    IconButton(
+                        onClick = onSubmit,
+                        enabled = query.isNotBlank(),
+                        modifier = Modifier.size(40.dp),
+                    ) {
                         Icon(
                             imageVector = Icons.Rounded.Search,
                             contentDescription = "Search",
-                            tint = FourDmPalette.TextSecondary,
+                            tint = FourDmPalette.TextSecondary.copy(
+                                alpha = if (query.isNotBlank()) 1f else 0.35f,
+                            ),
                             modifier = Modifier.size(24.dp),
                         )
                     }

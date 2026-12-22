@@ -437,14 +437,27 @@ fun DownloadsScreen(
     if (aboutDialog) {
         AlertDialog(
             onDismissRequest = { aboutDialog = false },
-            title = { Text("4DM") },
+            modifier = Modifier.width(310.dp),
+            title = {
+                Text(
+                    text = "4DM",
+                    color = FourDmPalette.TextPrimary,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            },
             text = {
                 Column {
-                    Text("A fast, private, open-source download manager with a built-in browser.")
+                    Text(
+                        text = "A fast, private, open-source download manager with a built-in browser.",
+                        color = FourDmPalette.TextSecondary,
+                        fontSize = 16.sp,
+                    )
                     Spacer(Modifier.height(8.dp))
                     Text(
                         text = "Version ${com.fourdm.app.BuildConfig.VERSION_NAME}",
                         color = FourDmPalette.TextSecondary,
+                        fontSize = 16.sp,
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
@@ -477,8 +490,22 @@ fun DownloadsScreen(
     deleteTarget?.let { entity ->
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
-            title = { Text("Delete download?") },
-            text = { Text("This removes “${entity.fileName}” and its file from your device.") },
+            modifier = Modifier.width(310.dp),
+            title = {
+                Text(
+                    text = "Delete download?",
+                    color = FourDmPalette.TextPrimary,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            },
+            text = {
+                Text(
+                    text = "This removes “${entity.fileName}” and its file from your device.",
+                    color = FourDmPalette.TextSecondary,
+                    fontSize = 16.sp,
+                )
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
