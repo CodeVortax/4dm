@@ -1,6 +1,6 @@
 # 4DM TODO
 
-Live checklist for the current milestone (v0.1.0-beta.2 beta).
+Live checklist for the current milestone (v0.1.0-beta.3 beta).
 
 ## Repo & docs
 - [x] Create GitHub repo `4dm` with description
@@ -62,16 +62,29 @@ Live checklist for the current milestone (v0.1.0-beta.2 beta).
 - [x] Version bumped to `0.1.0-beta.2` (versionCode 2)
 - [x] Update release notes and README/ROADMAP/TODO
 
-## Next (after beta.2)
-- [ ] Multi-tab browser + bookmarks/history
+## v0.1.0-beta.3 milestone
+- [x] Remove the bottom navigation panel; browser-first home screen
+- [x] Multi-tab browser with tab switcher, per-tab state and desktop mode
+- [x] Configurable toolbar quick action (tabs / bookmark / menu / downloads)
+- [x] Bookmarks stored locally and managed from the browser
+- [x] Save page as MHTML in app storage; saved-pages library with open/share/delete
+- [x] Grabber for links, images and media with filters, search and batch download
+- [x] Animated address bar, progress, error banner and screen transitions
+- [x] WebView black-screen/focus hardening for floating-window and keyboard resizes
+- [x] Multi-part segmented download engine with Range probe, 8 parts, retries and single-stream fallback
+- [x] Room schema v3 with `download_parts` table + migration 2→3
+- [x] Download search and details sheet
+- [x] Refined adaptive icon: smaller “4”, centered arrow over the tray
+- [x] Version bumped to `0.1.0-beta.3` (versionCode 3)
+
+## Next
+- [ ] Persistent browser history
 - [ ] Media sniffer + captured links sheet
-- [ ] Multi-part parallel download engine + part table
-- [ ] Speed limiter
+- [ ] Speed limiter (global + per download)
 - [ ] SHA-256 + MD5 checksums
 - [ ] SAF folder picker
 - [ ] Share-sheet / VIEW intent capture
 - [ ] Wi-Fi only mode
 - [ ] Unit tests (engine helpers, filename, formatters, update version comparison)
-- [ ] Download details sheet
 - [ ] Snackbar/undo for delete
 - [ ] Screenshot & UI polish pass

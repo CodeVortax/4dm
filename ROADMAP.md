@@ -23,17 +23,22 @@ We build in small, shippable phases. Each phase should end with a working APK bu
 - [x] Save to public `Downloads` by default (file access flow; app-storage fallback)
 - [x] Conflict handling: rename or overwrite, per download and global browser default
 - [x] In-app GitHub update checker with release notes and APK download
-- [x] Refreshed adaptive icon with monochrome themed icon layer
-- [ ] Multi-tab browser + persistent history/bookmarks
+- [x] Refined adaptive icon with monochrome themed icon layer
+- [x] Multi-tab browser + tab switcher + bookmarks
+- [x] Browser-first layout with configurable toolbar shortcut
+- [x] Save page as MHTML in the app + saved pages library
+- [x] Browser Grabber for links/images/media with filters and batch download
+- [x] Multi-part parallel downloads (up to 8 parts, Range probe, persisted part table, resume)
+- [ ] Persistent browser history
 - [ ] Browser media sniffer + captured links sheet
-- [ ] Multi-part parallel downloads (configurable 4–8 parts, part table, advanced queued method)
 - [ ] Speed limiter (global + per download)
 - [ ] Skip / ask conflict option in addition to rename/overwrite
 - [ ] MD5 + SHA-256 checksum verification
 - [ ] Wi-Fi only + metered-network awareness
 - [ ] Share-sheet intent intake (`ACTION_SEND` / `VIEW` http/https)
 - [ ] SAF folder picker for destination
-- [ ] Download details sheet (speed graph, headers, path, error log)
+- [x] Download search + details sheet (link, path, headers, policy, timestamps)
+- [ ] Download speed graph and error log in details
 - [ ] Unit tests for filename/progress/engine helpers and update version comparison
 
 ## Phase 2 — Power features
@@ -43,7 +48,8 @@ We build in small, shippable phases. Each phase should end with a working APK bu
 - [ ] MPEG-DASH downloader
 - [ ] Batch downloader with `*` wildcard
 - [ ] Export / import backup (JSON) + import links from text
-- [ ] Grabber (recursive link extraction with filters + export)
+- [x] Grabber (current-page link/media extraction with filters + batch download)
+- [ ] Recursive Grabber with export
 - [ ] Floating overlay progress window + Quick Settings tile
 - [ ] Browser adblock via hosts/filter lists (runtime fetch + attribution)
 - [ ] App widget / launcher shortcuts
