@@ -213,7 +213,7 @@ class BrowserTab(
             }
         }
 
-        view.setOnScrollChangeListener { _, _, scrollY, oldScrollY ->
+        view.setOnScrollChangeListener { _, _, _, scrollY, oldScrollY ->
             onScrollChanged?.invoke(oldScrollY, scrollY)
         }
     }
