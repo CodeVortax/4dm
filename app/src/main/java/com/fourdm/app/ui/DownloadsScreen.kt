@@ -858,7 +858,14 @@ private fun DownloadDetailsDialog(
                 DetailLine("Status", statusLine(entity))
                 DetailLine("Link", entity.url)
                 DetailLine("Saved to", entity.filePath)
-                DetailLine("Size", progressLeft(entity))
+                DetailLine(
+                    "Size",
+                    if (entity.totalBytes > 0L) {
+                        "${Format.bytes(entity.downloadedBytes)} / ${Format.bytes(entity.totalBytes)}"
+                    } else {
+                        Format.bytes(entity.downloadedBytes)
+                    },
+                )
                 DetailLine("Speed", Format.speed(entity.speedBytesPerSec))
                 if (entity.mimeType != null) DetailLine("Type", entity.mimeType)
                 DetailLine("Policy", entity.conflictPolicy.name.lowercase(Locale.ROOT))
