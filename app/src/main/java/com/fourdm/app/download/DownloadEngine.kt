@@ -91,6 +91,7 @@ class DownloadEngine(
     suspend fun processQueue(onProgress: suspend (DownloadEntity) -> Unit) {
         val maxConcurrent = settingsRepository.maxConcurrentDownloads.first().coerceIn(1, 5)
         val globalWifiOnly = settingsRepository.wifiOnly.first()
+        val globalLimiter = SpeedLimiter(settingsRepository.speedLimitBytesPerSec.first())
 
         val semaphore = Semaphore(maxConcurrent)
         coroutineScope {
@@ -118,7 +119,7 @@ class DownloadEngine(
                 repository.updateStatus(task.id, DownloadStatus.DOWNLOADING, null)
                 val job = launch(Dispatchers.IO, start = kotlinx.coroutines.CoroutineStart.LAZY) {
                     try {
-                        runDownload(task, onProgress)
+                        runDownload(task, onProgress, globalLimiter)
                     } finally {
                         semaphore.release()
                         activeJobs.remove(task.id)
@@ -173,13 +174,16 @@ class DownloadEngine(
     private suspend fun runDownload(
         initial: DownloadEntity,
         onProgress: suspend (DownloadEntity) -> Unit,
+        globalLimiter: SpeedLimiter,
     ) {
         val task = prepareTask(initial)
         repository.updateStatus(task.id, DownloadStatus.DOWNLOADING, null)
 
-        val speedLimit = task.speedLimitBytesPerSec.takeIf { it > 0L }
-            ?: settingsRepository.speedLimitBytesPerSec.first()
-        val limiter = SpeedLimiter(speedLimit)
+        val limiter = if (task.speedLimitBytesPerSec > 0L) {
+            SpeedLimiter(task.speedLimitBytesPerSec)
+        } else {
+            globalLimiter
+        }
         val partLimit = task.maxParts.takeIf { it > 0 }
             ?: settingsRepository.maxParts.first()
         val proxyHost = settingsRepository.proxyHost.first()
