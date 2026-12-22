@@ -10,6 +10,7 @@ import com.fourdm.app.data.Bookmark
 import com.fourdm.app.data.BrowserQuickAction
 import com.fourdm.app.data.ConflictPolicy
 import com.fourdm.app.data.DownloadEntity
+import com.fourdm.app.data.HistoryEntry
 import com.fourdm.app.download.DownloadEngine
 import com.fourdm.app.download.DownloadService
 import com.fourdm.app.download.UpdateInfo
@@ -81,6 +82,9 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
     val bookmarks: StateFlow<List<Bookmark>> = app.settingsRepository.bookmarks
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val history: StateFlow<List<HistoryEntry>> = app.settingsRepository.history
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     private val _filter = MutableStateFlow(DownloadFilter.ALL)
     val filter: StateFlow<DownloadFilter> = _filter.asStateFlow()
 
@@ -109,6 +113,18 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun removeBookmark(url: String) {
         viewModelScope.launch { app.settingsRepository.removeBookmark(url) }
+    }
+
+    fun recordVisit(url: String, title: String) {
+        viewModelScope.launch { app.settingsRepository.recordVisit(url, title) }
+    }
+
+    fun removeHistory(url: String) {
+        viewModelScope.launch { app.settingsRepository.removeHistory(url) }
+    }
+
+    fun clearHistory() {
+        viewModelScope.launch { app.settingsRepository.clearHistory() }
     }
 
     fun addBrowserDownloads(requests: List<BrowserDownloadRequest>) {

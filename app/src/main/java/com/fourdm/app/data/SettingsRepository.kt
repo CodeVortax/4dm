@@ -20,6 +20,7 @@ class SettingsRepository(private val context: Context) {
     private val conflictPolicyKey = stringPreferencesKey("conflict_policy")
     private val quickActionKey = stringPreferencesKey("browser_quick_action")
     private val bookmarksKey = stringPreferencesKey("browser_bookmarks")
+    private val historyKey = stringPreferencesKey("browser_history")
 
     private val preferences: Flow<Preferences> = context.dataStore.data
         .catch { throwable ->
@@ -41,6 +42,10 @@ class SettingsRepository(private val context: Context) {
 
     val bookmarks: Flow<List<Bookmark>> = preferences.map { values ->
         parseBookmarks(values[bookmarksKey])
+    }
+
+    val history: Flow<List<HistoryEntry>> = preferences.map { values ->
+        parseHistory(values[historyKey])
     }
 
     suspend fun setThemeMode(mode: String) {
@@ -89,6 +94,37 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
+    suspend fun recordVisit(url: String, title: String) {
+        val cleanUrl = url.trim()
+        if (cleanUrl.isEmpty()) return
+        context.dataStore.edit { values ->
+            val now = System.currentTimeMillis()
+            val current = parseHistory(values[historyKey])
+                .filterNot { it.url == cleanUrl }
+                .toMutableList()
+            current.add(
+                0,
+                HistoryEntry(
+                    url = cleanUrl,
+                    title = title.trim().ifBlank { cleanUrl },
+                    visitedAt = now,
+                ),
+            )
+            values[historyKey] = encodeHistory(current.take(MAX_HISTORY))
+        }
+    }
+
+    suspend fun removeHistory(url: String) {
+        context.dataStore.edit { values ->
+            val current = parseHistory(values[historyKey]).filterNot { it.url == url }
+            values[historyKey] = encodeHistory(current)
+        }
+    }
+
+    suspend fun clearHistory() {
+        context.dataStore.edit { values -> values.remove(historyKey) }
+    }
+
     private fun parseBookmarks(raw: String?): List<Bookmark> {
         if (raw.isNullOrBlank()) return emptyList()
         return runCatching {
@@ -121,10 +157,45 @@ class SettingsRepository(private val context: Context) {
         return array.toString()
     }
 
+    private fun parseHistory(raw: String?): List<HistoryEntry> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            buildList {
+                for (index in 0 until array.length()) {
+                    val item = array.optJSONObject(index) ?: continue
+                    val url = item.optString("url").trim()
+                    if (url.isBlank()) continue
+                    add(
+                        HistoryEntry(
+                            url = url,
+                            title = item.optString("title").trim().ifBlank { url },
+                            visitedAt = item.optLong("visitedAt"),
+                        ),
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun encodeHistory(entries: List<HistoryEntry>): String {
+        val array = JSONArray()
+        entries.forEach { entry ->
+            array.put(
+                JSONObject()
+                    .put("url", entry.url)
+                    .put("title", entry.title)
+                    .put("visitedAt", entry.visitedAt),
+            )
+        }
+        return array.toString()
+    }
+
     companion object {
         const val THEME_SYSTEM = "system"
         const val THEME_LIGHT = "light"
         const val THEME_DARK = "dark"
         private const val MAX_BOOKMARKS = 200
+        private const val MAX_HISTORY = 300
     }
 }

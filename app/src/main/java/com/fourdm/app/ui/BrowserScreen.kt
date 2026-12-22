@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
@@ -86,6 +87,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.fourdm.app.data.Bookmark
 import com.fourdm.app.data.BrowserQuickAction
+import com.fourdm.app.data.HistoryEntry
 
 @Composable
 fun BrowserScreen(
@@ -93,7 +95,11 @@ fun BrowserScreen(
     visible: Boolean,
     quickAction: BrowserQuickAction,
     bookmarks: List<Bookmark>,
+    history: List<HistoryEntry>,
     onToggleBookmark: (String, String) -> Unit,
+    onRecordVisit: (String, String) -> Unit,
+    onRemoveHistory: (String) -> Unit,
+    onClearHistory: () -> Unit,
     onQuickActionChange: (BrowserQuickAction) -> Unit,
     onDownloadRequested: (BrowserDownloadRequest) -> Unit,
     onOpenDownloads: () -> Unit,
@@ -109,6 +115,7 @@ fun BrowserScreen(
     var menuExpanded by remember { mutableStateOf(false) }
     var showTabsSheet by remember { mutableStateOf(false) }
     var showBookmarksSheet by remember { mutableStateOf(false) }
+    var showHistorySheet by remember { mutableStateOf(false) }
     var showSavedPagesSheet by remember { mutableStateOf(false) }
     var showShortcutDialog by remember { mutableStateOf(false) }
     var savedPages by remember { mutableStateOf<List<SavedPage>>(emptyList()) }
@@ -117,8 +124,9 @@ fun BrowserScreen(
     var grabbing by remember { mutableStateOf(false) }
 
     val isBookmarked = bookmarks.any { it.url == activeTab.url }
-    val hasOverlay = showTabsSheet || showBookmarksSheet || showSavedPagesSheet ||
-        showShortcutDialog || grabberItems != null || activeTab.longPressUrl != null
+    val hasOverlay = showTabsSheet || showBookmarksSheet || showHistorySheet ||
+        showSavedPagesSheet || showShortcutDialog || grabberItems != null ||
+        activeTab.longPressUrl != null
 
     LaunchedEffect(activeTab.id) {
         focusManager.clearFocus()
@@ -128,6 +136,17 @@ fun BrowserScreen(
 
     LaunchedEffect(activeTab.url) {
         if (!addressFocused) addressText = activeTab.url
+    }
+
+    LaunchedEffect(activeTab.url, activeTab.title) {
+        val url = activeTab.url
+        val title = activeTab.title
+        if (title.isNotBlank() &&
+            (url.startsWith("http://", ignoreCase = true) ||
+                url.startsWith("https://", ignoreCase = true))
+        ) {
+            onRecordVisit(url, title)
+        }
     }
 
     DisposableEffect(visible, activeTab.id) {
@@ -324,6 +343,7 @@ fun BrowserScreen(
                                 onShowTabs = { showTabsSheet = true },
                                 onToggleBookmark = { toggleBookmark() },
                                 onShowBookmarks = { showBookmarksSheet = true },
+                                onShowHistory = { showHistorySheet = true },
                                 onSavePage = { saveCurrentPage() },
                                 onGrabber = { runGrabber() },
                                 onShowSavedPages = {
@@ -381,6 +401,7 @@ fun BrowserScreen(
                                 onShowTabs = { showTabsSheet = true },
                                 onToggleBookmark = { toggleBookmark() },
                                 onShowBookmarks = { showBookmarksSheet = true },
+                                onShowHistory = { showHistorySheet = true },
                                 onSavePage = { saveCurrentPage() },
                                 onGrabber = { runGrabber() },
                                 onShowSavedPages = {
@@ -535,6 +556,22 @@ fun BrowserScreen(
                 onToggleBookmark(bookmark.url, bookmark.title)
             },
             onDismiss = { showBookmarksSheet = false },
+        )
+    }
+
+    if (showHistorySheet) {
+        HistorySheet(
+            history = history,
+            onOpen = { entry ->
+                activeTab.loadUrl(entry.url)
+                showHistorySheet = false
+            },
+            onDelete = { entry -> onRemoveHistory(entry.url) },
+            onClearAll = {
+                onClearHistory()
+                showHistorySheet = false
+            },
+            onDismiss = { showHistorySheet = false },
         )
     }
 
@@ -750,6 +787,7 @@ private fun BrowserOverflowMenu(
     onShowTabs: () -> Unit,
     onToggleBookmark: () -> Unit,
     onShowBookmarks: () -> Unit,
+    onShowHistory: () -> Unit,
     onSavePage: () -> Unit,
     onGrabber: () -> Unit,
     onShowSavedPages: () -> Unit,
@@ -804,6 +842,14 @@ private fun BrowserOverflowMenu(
                 onShowBookmarks()
             },
             leadingIcon = { Icon(Icons.Rounded.Bookmarks, contentDescription = null) },
+        )
+        DropdownMenuItem(
+            text = { Text("History") },
+            onClick = {
+                onDismiss()
+                onShowHistory()
+            },
+            leadingIcon = { Icon(Icons.Rounded.History, contentDescription = null) },
         )
         HorizontalDivider()
         DropdownMenuItem(

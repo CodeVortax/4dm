@@ -21,3 +21,9 @@ data class Bookmark(
     val url: String,
     val title: String,
 )
+
+data class HistoryEntry(
+    val url: String,
+    val title: String,
+    val visitedAt: Long,
+)

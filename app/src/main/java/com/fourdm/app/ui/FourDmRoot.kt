@@ -80,6 +80,7 @@ fun FourDmRoot(viewModel: DownloadsViewModel) {
     val conflictPolicy by viewModel.conflictPolicy.collectAsStateWithLifecycle()
     val quickAction by viewModel.browserQuickAction.collectAsStateWithLifecycle()
     val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
+    val history by viewModel.history.collectAsStateWithLifecycle()
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
 
     val browser = remember(context) {
@@ -204,7 +205,11 @@ fun FourDmRoot(viewModel: DownloadsViewModel) {
                 visible = screen == HomeScreen.BROWSER,
                 quickAction = quickAction,
                 bookmarks = bookmarks,
+                history = history,
                 onToggleBookmark = viewModel::toggleBookmark,
+                onRecordVisit = viewModel::recordVisit,
+                onRemoveHistory = viewModel::removeHistory,
+                onClearHistory = viewModel::clearHistory,
                 onQuickActionChange = viewModel::setBrowserQuickAction,
                 onDownloadRequested = viewModel::addBrowserDownload,
                 onOpenDownloads = { screen = HomeScreen.DOWNLOADS },
