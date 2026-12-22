@@ -28,7 +28,7 @@ class SettingsRepository(private val context: Context) {
         }
 
     val themeMode: Flow<String> = preferences.map { values ->
-        values[themeKey] ?: THEME_SYSTEM
+        values[themeKey] ?: THEME_LIGHT
     }
 
     val conflictPolicy: Flow<ConflictPolicy> = preferences.map { values ->

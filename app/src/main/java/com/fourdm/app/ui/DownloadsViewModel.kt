@@ -70,7 +70,7 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
         .stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(5_000),
-            com.fourdm.app.data.SettingsRepository.THEME_SYSTEM,
+            com.fourdm.app.data.SettingsRepository.THEME_LIGHT,
         )
 
     val conflictPolicy: StateFlow<ConflictPolicy> = app.settingsRepository.conflictPolicy
