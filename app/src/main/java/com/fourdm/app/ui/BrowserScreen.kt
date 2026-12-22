@@ -427,24 +427,26 @@ fun BrowserScreen(
                         .fillMaxWidth()
                         .height(2.dp),
                 ) {
-                    AnimatedVisibility(
-                        visible = activeTab.isLoading || savingPage || grabbing,
-                        enter = fadeIn(),
-                        exit = fadeOut(),
-                    ) {
-                        if (activeTab.isLoading) {
-                            LinearProgressIndicator(
-                                progress = { activeTab.progress.coerceIn(0, 100) / 100f },
-                                modifier = Modifier.fillMaxSize(),
-                                color = MaterialTheme.colorScheme.primary,
-                                trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                            )
-                        } else {
-                            LinearProgressIndicator(
-                                modifier = Modifier.fillMaxSize(),
-                                color = MaterialTheme.colorScheme.primary,
-                                trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                            )
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        AnimatedVisibility(
+                            visible = activeTab.isLoading || savingPage || grabbing,
+                            enter = fadeIn(),
+                            exit = fadeOut(),
+                        ) {
+                            if (activeTab.isLoading) {
+                                LinearProgressIndicator(
+                                    progress = { activeTab.progress.coerceIn(0, 100) / 100f },
+                                    modifier = Modifier.fillMaxSize(),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                                )
+                            } else {
+                                LinearProgressIndicator(
+                                    modifier = Modifier.fillMaxSize(),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                                )
+                            }
                         }
                     }
                 }
