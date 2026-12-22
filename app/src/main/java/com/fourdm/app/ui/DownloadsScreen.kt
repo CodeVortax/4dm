@@ -6,15 +6,26 @@ import android.content.Context
 import android.content.Intent
 import android.webkit.MimeTypeMap
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,6 +62,7 @@ import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
@@ -58,6 +70,7 @@ import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.InsertDriveFile
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Movie
@@ -71,10 +84,12 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Sort
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Checkbox as MaterialCheckbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -95,12 +110,15 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
@@ -174,6 +192,7 @@ fun DownloadsScreen(
     onRetry: (Long) -> Unit,
     onDelete: (Long) -> Unit,
     onAddClick: () -> Unit,
+    onAddUrls: (List<String>) -> Unit,
     onOpenBrowser: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
@@ -181,6 +200,9 @@ fun DownloadsScreen(
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val searchFocus = remember { FocusRequester() }
+    val clipboard = remember(context) {
+        context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+    }
 
     var query by remember { mutableStateOf("") }
     var searchActive by remember { mutableStateOf(false) }
@@ -191,6 +213,45 @@ fun DownloadsScreen(
     var aboutDialog by remember { mutableStateOf(false) }
     var detailsTarget by remember { mutableStateOf<DownloadEntity?>(null) }
     var deleteTarget by remember { mutableStateOf<DownloadEntity?>(null) }
+    var speedDialOpen by remember { mutableStateOf(false) }
+    var pendingUrls by remember { mutableStateOf<List<String>?>(null) }
+    var selectedUrls by remember { mutableStateOf<Set<String>>(emptySet()) }
+
+    fun queueUrls(urls: List<String>) {
+        val valid = urls
+            .map { it.trim() }
+            .filter { it.startsWith("http://", true) || it.startsWith("https://", true) }
+            .distinct()
+        when {
+            valid.isEmpty() -> Toast.makeText(context, "No http/https links found", Toast.LENGTH_SHORT).show()
+            valid.size == 1 -> onAddUrls(valid)
+            else -> {
+                pendingUrls = valid
+                selectedUrls = valid.toSet()
+            }
+        }
+    }
+
+    val filePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            val text = runCatching {
+                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+            }.getOrNull().orEmpty()
+            val lines = text.lineSequence()
+                .map { it.trim() }
+                .filter { it.startsWith("http://", true) || it.startsWith("https://", true) }
+                .toList()
+            if (lines.isEmpty()) {
+                Toast.makeText(context, "No http/https links in that file", Toast.LENGTH_SHORT).show()
+            } else {
+                queueUrls(lines)
+            }
+        }
+    }
+
+    BackHandler(enabled = speedDialOpen) { speedDialOpen = false }
 
     LaunchedEffect(searchActive) {
         if (searchActive) searchFocus.requestFocus() else focusManager.clearFocus()
@@ -474,17 +535,95 @@ fun DownloadsScreen(
             }
         }
 
-        FloatingActionButton(
-            onClick = onAddClick,
+        if (speedDialOpen) {
+            val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        if (dark) {
+                            Color.Black.copy(alpha = 0.5f)
+                        } else {
+                            Color.White.copy(alpha = 0.5f)
+                        },
+                    )
+                    .pointerInput(Unit) {
+                        detectTapGestures { speedDialOpen = false }
+                    },
+            )
+        }
+
+        val rotation by animateFloatAsState(
+            targetValue = if (speedDialOpen) 45f else 0f,
+            animationSpec = spring(stiffness = Spring.StiffnessMedium),
+            label = "speedDialRotation",
+        )
+        val fabColor by animateColorAsState(
+            targetValue = if (speedDialOpen) FourDmPalette.Teal else FourDmPalette.PurpleAction,
+            animationSpec = tween(200),
+            label = "speedDialColor",
+        )
+
+        Column(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(16.dp)
-                .size(56.dp),
-            shape = CircleShape,
-            containerColor = FourDmPalette.PurpleAction,
-            contentColor = FourDmPalette.White,
+                .padding(16.dp),
+            horizontalAlignment = Alignment.End,
         ) {
-            Icon(Icons.Rounded.Add, contentDescription = "Add download", modifier = Modifier.size(24.dp))
+            SpeedDialAction(
+                visible = speedDialOpen,
+                delayMillis = 80,
+                color = Color(0xFF8BA63A),
+                label = "Import from text file",
+                icon = Icons.Rounded.UploadFile,
+                onClick = {
+                    speedDialOpen = false
+                    filePicker.launch(arrayOf("text/plain"))
+                },
+            )
+            SpeedDialAction(
+                visible = speedDialOpen,
+                delayMillis = 40,
+                color = Color(0xFFF4703A),
+                label = "From clipboard",
+                icon = Icons.Rounded.ContentPaste,
+                onClick = {
+                    speedDialOpen = false
+                    val text = clipboard?.primaryClip
+                        ?.takeIf { it.itemCount > 0 }
+                        ?.getItemAt(0)
+                        ?.coerceToText(context)
+                        ?.toString()
+                    queueUrls(extractHttpUrls(text))
+                },
+            )
+            SpeedDialAction(
+                visible = speedDialOpen,
+                delayMillis = 0,
+                color = Color(0xFF3D5AFE),
+                label = "Add link",
+                icon = Icons.Rounded.Link,
+                onClick = {
+                    speedDialOpen = false
+                    onAddClick()
+                },
+            )
+            Spacer(Modifier.height(16.dp))
+            FloatingActionButton(
+                onClick = { speedDialOpen = !speedDialOpen },
+                modifier = Modifier.size(56.dp),
+                shape = CircleShape,
+                containerColor = fabColor,
+                contentColor = FourDmPalette.White,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = if (speedDialOpen) "Close add menu" else "Add download",
+                    modifier = Modifier
+                        .size(24.dp)
+                        .rotate(rotation),
+                )
+            }
         }
     }
 
@@ -577,6 +716,72 @@ fun DownloadsScreen(
             },
         )
     }
+
+    pendingUrls?.let { urls ->
+        AlertDialog(
+            onDismissRequest = { pendingUrls = null },
+            modifier = Modifier.width(310.dp),
+            title = {
+                Text(
+                    text = "Add links",
+                    color = FourDmPalette.TextPrimary,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 320.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    urls.forEach { url ->
+                        val checked = url in selectedUrls
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    selectedUrls = if (checked) {
+                                        selectedUrls - url
+                                    } else {
+                                        selectedUrls + url
+                                    }
+                                }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            MaterialCheckbox(checked = checked, onCheckedChange = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = url,
+                                color = FourDmPalette.TextSecondary,
+                                fontSize = 14.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = selectedUrls.isNotEmpty(),
+                    onClick = {
+                        val chosen = urls.filter { it in selectedUrls }
+                        pendingUrls = null
+                        if (chosen.isNotEmpty()) onAddUrls(chosen)
+                    },
+                ) {
+                    Text("Add", color = FourDmPalette.PurpleAction)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingUrls = null }) {
+                    Text("Cancel", color = FourDmPalette.PurpleAction)
+                }
+            },
+        )
+    }
 }
 
 @Composable
@@ -598,6 +803,54 @@ private fun TopBarIcon(
             tint = FourDmPalette.White,
             modifier = Modifier.size(24.dp),
         )
+    }
+}
+
+@Composable
+private fun SpeedDialAction(
+    visible: Boolean,
+    delayMillis: Int,
+    color: Color,
+    label: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(180, delayMillis)) +
+            slideInVertically(spring(stiffness = Spring.StiffnessMediumLow)),
+        exit = fadeOut(tween(120)) + slideOutVertically(tween(120)),
+    ) {
+        Row(
+            modifier = Modifier.padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(
+                color = color,
+                shape = RoundedCornerShape(4.dp),
+            ) {
+                Text(
+                    text = label,
+                    color = FourDmPalette.White,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            FloatingActionButton(
+                onClick = onClick,
+                modifier = Modifier.size(40.dp),
+                shape = CircleShape,
+                containerColor = color,
+                contentColor = FourDmPalette.White,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
     }
 }
 
@@ -1100,6 +1353,19 @@ private fun rowRight(entity: DownloadEntity): String {
         0L
     }
     return "${shortDuration(remainingSeconds)}/${shortDuration(totalSeconds)}"
+}
+
+private val HTTP_URL_PATTERN = Regex("https?://\\S+", RegexOption.IGNORE_CASE)
+
+private fun extractHttpUrls(text: String?): List<String> {
+    if (text.isNullOrBlank()) return emptyList()
+    return HTTP_URL_PATTERN.findAll(text)
+        .map { match ->
+            match.value.trimEnd('.', ',', ';', ')', ']', '}', '"', '\'')
+        }
+        .filter { it.startsWith("http://", true) || it.startsWith("https://", true) }
+        .distinct()
+        .toList()
 }
 
 private fun shortDuration(totalSeconds: Long): String {

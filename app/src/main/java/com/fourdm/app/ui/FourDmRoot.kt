@@ -200,6 +200,9 @@ fun FourDmRoot(viewModel: DownloadsViewModel) {
                             onRetry = viewModel::retry,
                             onDelete = viewModel::delete,
                             onAddClick = { showAddSheet = true },
+                            onAddUrls = { urls ->
+                                urls.forEach { url -> viewModel.addDownload(url, conflictPolicy) }
+                            },
                             onOpenBrowser = { screen = HomeScreen.BROWSER },
                             onOpenSettings = { screen = HomeScreen.SETTINGS },
                             modifier = Modifier.fillMaxSize(),

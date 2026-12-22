@@ -22,6 +22,7 @@ object FourDmPalette {
     val Purple = Color(0xFF5E35B1)
     val PurpleAction = Color(0xFF7E57C2)
     val Yellow = Color(0xFFFFCA28)
+    val Teal = Color(0xFF80CBC4)
     val White = Color(0xFFFFFFFF)
     val Page = Color(0xFFFFFFFF)
     val CompletedRow = Color(0xFFDDDDDD)
