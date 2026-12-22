@@ -62,9 +62,6 @@ class DownloadEngine(
     private val repository: DownloadRepository,
     private val settingsRepository: SettingsRepository,
 ) {
-    @Volatile
-    private var client: OkHttpClient = buildClient(null)
-
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val activeJobs = ConcurrentHashMap<Long, Job>()
     private val activeCalls = ConcurrentHashMap<Long, MutableSet<Call>>()
@@ -94,15 +91,6 @@ class DownloadEngine(
     suspend fun processQueue(onProgress: suspend (DownloadEntity) -> Unit) {
         val maxConcurrent = settingsRepository.maxConcurrentDownloads.first().coerceIn(1, 5)
         val globalWifiOnly = settingsRepository.wifiOnly.first()
-        val proxyHost = settingsRepository.proxyHost.first()
-        val proxyPort = settingsRepository.proxyPort.first()
-        client = buildClient(
-            if (proxyHost.isNotBlank()) {
-                Proxy(Proxy.Type.HTTP, InetSocketAddress(proxyHost, proxyPort))
-            } else {
-                null
-            },
-        )
 
         val semaphore = Semaphore(maxConcurrent)
         coroutineScope {
@@ -194,6 +182,15 @@ class DownloadEngine(
         val limiter = SpeedLimiter(speedLimit)
         val partLimit = task.maxParts.takeIf { it > 0 }
             ?: settingsRepository.maxParts.first()
+        val proxyHost = settingsRepository.proxyHost.first()
+        val proxyPort = settingsRepository.proxyPort.first()
+        val taskClient = buildClient(
+            if (task.useProxy && proxyHost.isNotBlank()) {
+                Proxy(Proxy.Type.HTTP, InetSocketAddress(proxyHost, proxyPort))
+            } else {
+                null
+            },
+        )
 
         val existingParts = repository.getParts(task.id)
         if (existingParts.isNotEmpty()) {
@@ -205,13 +202,14 @@ class DownloadEngine(
                 onProgress = onProgress,
                 limiter = limiter,
                 maxParts = partLimit,
+                client = taskClient,
                 existingParts = existingParts,
             )
             return
         }
 
         val probe = try {
-            probe(task)
+            probe(task, taskClient)
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (_: Throwable) {
@@ -219,9 +217,9 @@ class DownloadEngine(
         }
 
         if (probe.rangeSupported && probe.total >= MIN_MULTIPART_BYTES) {
-            runMultiPart(task, probe, onProgress, limiter, partLimit)
+            runMultiPart(task, probe, onProgress, limiter, partLimit, taskClient)
         } else {
-            runSingleStream(task, onProgress, limiter)
+            runSingleStream(task, onProgress, limiter, taskClient)
         }
     }
 
@@ -270,7 +268,7 @@ class DownloadEngine(
         val lastModified: String?,
     )
 
-    private fun probe(task: DownloadEntity): RangeProbe {
+    private fun probe(task: DownloadEntity, client: OkHttpClient): RangeProbe {
         val call = client.newCall(
             baseRequest(task)
                 .header("Range", "bytes=0-0")
@@ -320,11 +318,12 @@ class DownloadEngine(
         onProgress: suspend (DownloadEntity) -> Unit,
         limiter: SpeedLimiter,
         maxParts: Int,
+        client: OkHttpClient,
         existingParts: List<DownloadPartEntity>? = null,
     ) {
         val total = probe.total
         if (total <= 0L) {
-            runSingleStream(task, onProgress, limiter)
+            runSingleStream(task, onProgress, limiter, client)
             return
         }
 
@@ -386,7 +385,7 @@ class DownloadEngine(
                     }
                     .map { part ->
                         async(Dispatchers.IO) {
-                            downloadPart(task, part, total, channel, aggregate, limiter)
+                            downloadPart(task, part, total, channel, aggregate, limiter, client)
                         }
                     }
                     .awaitAll()
@@ -479,6 +478,7 @@ class DownloadEngine(
         channel: FileChannel,
         aggregate: AtomicLong,
         limiter: SpeedLimiter,
+        client: OkHttpClient,
     ) {
         val length = part.endByte - part.startByte + 1L
         var downloaded = part.downloadedBytes.coerceIn(0L, length)
@@ -632,6 +632,7 @@ class DownloadEngine(
         task: DownloadEntity,
         onProgress: suspend (DownloadEntity) -> Unit,
         limiter: SpeedLimiter,
+        client: OkHttpClient,
     ) {
         var raf: RandomAccessFile? = null
         var call: Call? = null
