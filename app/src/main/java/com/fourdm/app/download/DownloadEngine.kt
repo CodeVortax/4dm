@@ -4,16 +4,23 @@ import android.content.Context
 import android.net.Uri
 import com.fourdm.app.data.ConflictPolicy
 import com.fourdm.app.data.DownloadEntity
+import com.fourdm.app.data.DownloadPartEntity
 import com.fourdm.app.data.DownloadRepository
 import com.fourdm.app.data.DownloadStatus
 import com.fourdm.app.storage.StorageAccess
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.DisposableHandle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -23,15 +30,21 @@ import okhttp3.Request
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.min
 
 /**
- * Minimal resumable HTTP download engine.
+ * Resumable HTTP download engine with optional multi-part transfers.
  *
- * Downloads are processed one at a time (FIFO). Each download uses a single HTTP
- * stream with Range/If-Range resume support. Progress is persisted to Room so an
- * interrupted download can continue after the app is closed.
+ * A download is first probed with a one-byte Range request. When the server
+ * supports byte ranges, the file is split into up to [MAX_PARTS] segments that
+ * download in parallel. Part progress is persisted in Room, so paused or
+ * interrupted downloads continue from the last saved offset. Servers without
+ * Range support fall back to the original single-stream path.
  */
 class DownloadEngine(
     private val context: Context,
@@ -48,7 +61,7 @@ class DownloadEngine(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val activeJobs = ConcurrentHashMap<Long, Job>()
-    private val activeCalls = ConcurrentHashMap<Long, Call>()
+    private val activeCalls = ConcurrentHashMap<Long, MutableSet<Call>>()
 
     fun downloadDirectory(): File = StorageAccess.downloadDirectory(context)
 
@@ -56,7 +69,7 @@ class DownloadEngine(
         // Mark the coroutine cancelled before unblocking the socket so the engine
         // treats the resulting IOException as a pause, not as a failure.
         activeJobs.remove(id)?.cancel()
-        activeCalls.remove(id)?.cancel()
+        activeCalls.remove(id)?.forEach { call -> call.cancel() }
     }
 
     fun pauseAllActive() {
@@ -86,12 +99,457 @@ class DownloadEngine(
         }
     }
 
+    private fun registerCall(downloadId: Long, call: Call) {
+        activeCalls
+            .computeIfAbsent(downloadId) { ConcurrentHashMap.newKeySet() }
+            .add(call)
+    }
+
+    private fun unregisterCall(downloadId: Long, call: Call) {
+        val calls = activeCalls[downloadId] ?: return
+        calls.remove(call)
+        if (calls.isEmpty()) activeCalls.remove(downloadId, calls)
+    }
+
     private suspend fun runDownload(
         initial: DownloadEntity,
         onProgress: suspend (DownloadEntity) -> Unit,
     ) {
+        val task = prepareTask(initial)
+        repository.updateStatus(task.id, DownloadStatus.DOWNLOADING, null)
+
+        val existingParts = repository.getParts(task.id)
+        if (existingParts.isNotEmpty()) {
+            val total = task.totalBytes.takeIf { it > 0L }
+                ?: (existingParts.maxOf { it.endByte } + 1L)
+            runMultiPart(
+                task = task,
+                probe = RangeProbe(true, total, task.etag, task.lastModified),
+                onProgress = onProgress,
+                existingParts = existingParts,
+            )
+            return
+        }
+
+        val probe = try {
+            probe(task)
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Throwable) {
+            RangeProbe(false, task.totalBytes, task.etag, task.lastModified)
+        }
+
+        if (probe.rangeSupported && probe.total >= MIN_MULTIPART_BYTES) {
+            runMultiPart(task, probe, onProgress)
+        } else {
+            runSingleStream(task, onProgress)
+        }
+    }
+
+    private suspend fun prepareTask(initial: DownloadEntity): DownloadEntity {
         var task = initial
+        val dir = downloadDirectory()
+        if (!dir.exists()) dir.mkdirs()
+
+        var file = File(task.filePath)
+        if (task.downloadedBytes > 0L &&
+            (!file.exists() || file.length() < task.downloadedBytes)
+        ) {
+            task = task.copy(
+                downloadedBytes = 0L,
+                totalBytes = -1L,
+                etag = null,
+                lastModified = null,
+                errorMessage = null,
+            )
+            repository.updateProgress(task.id, 0L, -1L, 0L, null, null)
+            repository.deleteParts(task.id)
+            file = File(task.filePath)
+        }
+
+        if (task.downloadedBytes == 0L) {
+            val parentDir = file.parentFile?.takeIf {
+                it.exists() || runCatching { it.mkdirs() }.getOrDefault(false)
+            } ?: dir
+            val target = if (task.conflictPolicy == ConflictPolicy.OVERWRITE) {
+                File(parentDir, task.fileName)
+            } else {
+                uniqueFile(parentDir, task.fileName)
+            }
+            if (target.absolutePath != task.filePath) {
+                task = task.copy(fileName = target.name, filePath = target.absolutePath)
+                repository.updateFile(task.id, task.fileName, task.filePath)
+            }
+        }
+        return task
+    }
+
+    private data class RangeProbe(
+        val rangeSupported: Boolean,
+        val total: Long,
+        val etag: String?,
+        val lastModified: String?,
+    )
+
+    private fun probe(task: DownloadEntity): RangeProbe {
+        val call = client.newCall(
+            baseRequest(task)
+                .header("Range", "bytes=0-0")
+                .build(),
+        )
+        registerCall(task.id, call)
+        try {
+            call.execute().use { response ->
+                val etag = response.header("ETag") ?: task.etag
+                val lastModified = response.header("Last-Modified") ?: task.lastModified
+                val rangeTotal = parseContentRangeTotal(response.header("Content-Range"))
+                return when (response.code) {
+                    206 -> RangeProbe(
+                        rangeSupported = true,
+                        total = rangeTotal
+                            ?: response.body?.contentLength()?.takeIf { it > 0L }
+                            ?: -1L,
+                        etag = etag,
+                        lastModified = lastModified,
+                    )
+
+                    200 -> RangeProbe(
+                        rangeSupported = false,
+                        total = response.body?.contentLength()?.takeIf { it >= 0L } ?: -1L,
+                        etag = etag,
+                        lastModified = lastModified,
+                    )
+
+                    416 -> RangeProbe(
+                        rangeSupported = true,
+                        total = rangeTotal ?: task.totalBytes,
+                        etag = etag,
+                        lastModified = lastModified,
+                    )
+
+                    else -> throw IOException("Server returned HTTP ${response.code}")
+                }
+            }
+        } finally {
+            unregisterCall(task.id, call)
+        }
+    }
+
+    private suspend fun runMultiPart(
+        task: DownloadEntity,
+        probe: RangeProbe,
+        onProgress: suspend (DownloadEntity) -> Unit,
+        existingParts: List<DownloadPartEntity>? = null,
+    ) {
+        val total = probe.total
+        if (total <= 0L) {
+            runSingleStream(task, onProgress)
+            return
+        }
+
+        val etag = probe.etag ?: task.etag
+        val lastModified = probe.lastModified ?: task.lastModified
+        val file = File(task.filePath)
+        file.parentFile?.let { parent ->
+            if (!parent.exists()) parent.mkdirs()
+        }
+
+        val raf = RandomAccessFile(file, "rw")
+        val channel = raf.channel
+
+        var parts = existingParts ?: repository.getParts(task.id)
+        if (parts.isNotEmpty()) {
+            val invalid = parts.maxOf { it.endByte } + 1L != total ||
+                parts.any {
+                    it.startByte < 0L ||
+                        it.endByte < it.startByte ||
+                        it.downloadedBytes < 0L
+                }
+            if (invalid) {
+                repository.deleteParts(task.id)
+                parts = emptyList()
+            }
+        }
+
+        if (parts.isEmpty()) {
+            if (task.downloadedBytes >= total) {
+                raf.setLength(total)
+                channel.close()
+                raf.close()
+                finish(task, total, total, etag, lastModified, onProgress)
+                return
+            }
+
+            raf.setLength(total)
+            val prefix = task.downloadedBytes.coerceIn(0L, total - 1L)
+            val created = buildParts(task.id, total, prefix)
+            val ids = repository.insertParts(created)
+            parts = created.mapIndexed { index, part -> part.copy(id = ids[index]) }
+        } else if (file.length() < total) {
+            raf.setLength(total)
+        }
+
+        val aggregate = AtomicLong(parts.sumOf { it.downloadedBytes })
+        repository.updateProgress(task.id, aggregate.get(), total, 0L, etag, lastModified)
+
+        val progressJob = scope.launch(Dispatchers.IO) {
+            progressLoop(task, aggregate, total, etag, lastModified, onProgress)
+        }
+
+        try {
+            coroutineScope {
+                parts
+                    .filter {
+                        !it.completed &&
+                            it.downloadedBytes < (it.endByte - it.startByte + 1L)
+                    }
+                    .map { part ->
+                        async(Dispatchers.IO) {
+                            downloadPart(task, part, total, channel, aggregate)
+                        }
+                    }
+                    .awaitAll()
+            }
+            progressJob.cancelAndJoin()
+            if (aggregate.get() < total) {
+                throw IOException("Download incomplete")
+            }
+            repository.deleteParts(task.id)
+            finish(task, total, total, etag, lastModified, onProgress)
+        } catch (cancel: CancellationException) {
+            progressJob.cancel()
+            withContext(NonCancellable) {
+                repository.updateProgress(task.id, aggregate.get(), total, 0L, etag, lastModified)
+                persistPaused(task.id, aggregate.get(), total, etag, lastModified)
+            }
+            throw cancel
+        } catch (t: Throwable) {
+            progressJob.cancel()
+            withContext(NonCancellable) {
+                val latest = repository.getById(task.id)
+                if (latest != null) {
+                    val message = t.message?.takeIf { it.isNotBlank() } ?: "Download failed"
+                    repository.updateProgress(task.id, aggregate.get(), total, 0L, etag, lastModified)
+                    repository.updateStatus(task.id, DownloadStatus.FAILED, message)
+                    onProgress(
+                        latest.copy(
+                            downloadedBytes = aggregate.get(),
+                            totalBytes = total,
+                            speedBytesPerSec = 0L,
+                            status = DownloadStatus.FAILED,
+                            errorMessage = message,
+                        ),
+                    )
+                }
+            }
+        } finally {
+            runCatching { channel.close() }
+            runCatching { raf.close() }
+        }
+    }
+
+    private fun buildParts(
+        downloadId: Long,
+        total: Long,
+        prefix: Long,
+    ): List<DownloadPartEntity> {
+        val parts = mutableListOf<DownloadPartEntity>()
+        if (prefix > 0L) {
+            parts.add(
+                DownloadPartEntity(
+                    downloadId = downloadId,
+                    partIndex = 0,
+                    startByte = 0L,
+                    endByte = prefix - 1L,
+                    downloadedBytes = prefix,
+                    completed = true,
+                ),
+            )
+        }
+
+        val remaining = total - prefix
+        if (remaining <= 0L) return parts
+
+        val reserved = if (prefix > 0L) 1 else 0
+        val available = (MAX_PARTS - reserved).coerceAtLeast(1)
+        val count = min(available, (remaining / MIN_PART_BYTES).toInt().coerceAtLeast(1))
+        val chunk = remaining / count
+        var start = prefix
+        repeat(count) { index ->
+            val end = if (index == count - 1) total - 1L else start + chunk - 1L
+            parts.add(
+                DownloadPartEntity(
+                    downloadId = downloadId,
+                    partIndex = parts.size,
+                    startByte = start,
+                    endByte = end,
+                ),
+            )
+            start = end + 1L
+        }
+        return parts
+    }
+
+    private suspend fun downloadPart(
+        task: DownloadEntity,
+        part: DownloadPartEntity,
+        total: Long,
+        channel: FileChannel,
+        aggregate: AtomicLong,
+    ) {
+        val length = part.endByte - part.startByte + 1L
+        var downloaded = part.downloadedBytes.coerceIn(0L, length)
+        var attempt = 0
+        var lastPersist = 0L
+
+        while (currentCoroutineContext().isActive) {
+            if (downloaded >= length) {
+                repository.updatePart(part.id, downloaded, true)
+                return
+            }
+
+            var call: Call? = null
+            var completion: DisposableHandle? = null
+            try {
+                val requestStart = part.startByte + downloaded
+                val builder = baseRequest(task)
+                    .header("Range", "bytes=$requestStart-${part.endByte}")
+                val validator = task.etag ?: task.lastModified
+                if (!validator.isNullOrBlank()) {
+                    builder.header("If-Range", validator)
+                }
+
+                val newCall = client.newCall(builder.build())
+                call = newCall
+                registerCall(task.id, newCall)
+                completion = currentCoroutineContext()[Job]?.invokeOnCompletion {
+                    newCall.cancel()
+                }
+
+                newCall.execute().use { response ->
+                    val code = response.code
+                    if (code == 416 && downloaded >= length) {
+                        repository.updatePart(part.id, downloaded, true)
+                        return
+                    }
+                    if (code != 206) {
+                        throw IOException("Server returned HTTP $code for part ${part.partIndex + 1}")
+                    }
+
+                    val rangeStart = parseContentRangeStart(response.header("Content-Range"))
+                    if (rangeStart != null && rangeStart != requestStart) {
+                        throw IOException("Server returned an unexpected byte range")
+                    }
+                    val rangeTotal = parseContentRangeTotal(response.header("Content-Range"))
+                    if (rangeTotal != null && rangeTotal != total) {
+                        throw IOException("The file changed on the server")
+                    }
+
+                    val body = response.body ?: throw IOException("Empty response body")
+                    val input = body.byteStream()
+                    val buffer = ByteArray(BUFFER_SIZE)
+                    var position = requestStart
+
+                    while (currentCoroutineContext().isActive && downloaded < length) {
+                        val requested = min(buffer.size.toLong(), length - downloaded).toInt()
+                        val read = input.read(buffer, 0, requested)
+                        if (read == -1) break
+                        writeFully(channel, ByteBuffer.wrap(buffer, 0, read), position)
+                        position += read
+                        downloaded += read
+                        aggregate.addAndGet(read.toLong())
+
+                        val now = System.currentTimeMillis()
+                        if (now - lastPersist >= PERSIST_INTERVAL_MS) {
+                            lastPersist = now
+                            repository.updatePart(part.id, downloaded, false)
+                        }
+                    }
+
+                    if (!currentCoroutineContext().isActive) {
+                        withContext(NonCancellable) {
+                            repository.updatePart(part.id, downloaded, false)
+                        }
+                        throw CancellationException()
+                    }
+                    if (downloaded < length) {
+                        throw IOException("Connection closed early")
+                    }
+                    repository.updatePart(part.id, downloaded, true)
+                    return
+                }
+            } catch (cancel: CancellationException) {
+                withContext(NonCancellable) {
+                    repository.updatePart(part.id, downloaded, false)
+                }
+                throw cancel
+            } catch (t: Throwable) {
+                if (!currentCoroutineContext().isActive) {
+                    withContext(NonCancellable) {
+                        repository.updatePart(part.id, downloaded, false)
+                    }
+                    throw CancellationException()
+                }
+                attempt++
+                if (attempt >= MAX_PART_RETRIES) {
+                    throw IOException(
+                        "Part ${part.partIndex + 1} failed: ${t.message ?: "network error"}",
+                        t,
+                    )
+                }
+                delay(RETRY_BASE_MS * attempt)
+            } finally {
+                completion?.dispose()
+                call?.let { unregisterCall(task.id, it) }
+            }
+        }
+        throw CancellationException()
+    }
+
+    private suspend fun progressLoop(
+        task: DownloadEntity,
+        aggregate: AtomicLong,
+        total: Long,
+        etag: String?,
+        lastModified: String?,
+        onProgress: suspend (DownloadEntity) -> Unit,
+    ) {
+        var lastTime = System.currentTimeMillis()
+        var lastBytes = aggregate.get()
+        var lastNotify = 0L
+
+        while (currentCoroutineContext().isActive) {
+            delay(PERSIST_INTERVAL_MS)
+            val now = System.currentTimeMillis()
+            val bytes = aggregate.get()
+            val elapsed = (now - lastTime).coerceAtLeast(1L)
+            val speed = ((bytes - lastBytes).coerceAtLeast(0L) * 1000L) / elapsed
+            lastTime = now
+            lastBytes = bytes
+
+            repository.updateProgress(task.id, bytes, total, speed, etag, lastModified)
+            if (now - lastNotify >= NOTIFY_INTERVAL_MS) {
+                lastNotify = now
+                onProgress(
+                    task.copy(
+                        downloadedBytes = bytes,
+                        totalBytes = total,
+                        speedBytesPerSec = speed,
+                        status = DownloadStatus.DOWNLOADING,
+                        etag = etag,
+                        lastModified = lastModified,
+                    ),
+                )
+            }
+        }
+    }
+
+    private suspend fun runSingleStream(
+        task: DownloadEntity,
+        onProgress: suspend (DownloadEntity) -> Unit,
+    ) {
         var raf: RandomAccessFile? = null
+        var call: Call? = null
         var downloaded = task.downloadedBytes
         var total = task.totalBytes
         var etag = task.etag
@@ -99,43 +557,13 @@ class DownloadEngine(
         var speed = 0L
 
         try {
-            val dir = downloadDirectory()
-            if (!dir.exists()) dir.mkdirs()
-
-            var file = File(task.filePath)
-            if (downloaded > 0L && !file.exists()) {
-                downloaded = 0L
-                total = -1L
-            }
-            if (downloaded == 0L) {
-                val parentDir = file.parentFile?.takeIf {
-                    it.exists() || runCatching { it.mkdirs() }.getOrDefault(false)
-                } ?: dir
-                file = if (task.conflictPolicy == ConflictPolicy.OVERWRITE) {
-                    File(parentDir, task.fileName)
-                } else {
-                    uniqueFile(parentDir, task.fileName)
-                }
-                if (file.absolutePath != task.filePath) {
-                    task = task.copy(fileName = file.name, filePath = file.absolutePath)
-                    repository.updateFile(task.id, task.fileName, task.filePath)
-                }
+            val file = File(task.filePath)
+            if (total > 0L && downloaded >= total) {
+                finish(task, downloaded, total, etag, lastModified, onProgress)
+                return
             }
 
-            repository.updateStatus(task.id, DownloadStatus.DOWNLOADING, null)
-
-            val requestBuilder = Request.Builder()
-                .url(task.url)
-                .header(
-                    "User-Agent",
-                    task.userAgent?.takeIf { it.isNotBlank() } ?: DEFAULT_USER_AGENT,
-                )
-            if (!task.cookie.isNullOrBlank()) {
-                requestBuilder.header("Cookie", task.cookie)
-            }
-            if (!task.referer.isNullOrBlank()) {
-                requestBuilder.header("Referer", task.referer)
-            }
+            val requestBuilder = baseRequest(task)
             if (downloaded > 0L) {
                 requestBuilder.header("Range", "bytes=$downloaded-")
                 val validator = etag ?: lastModified
@@ -144,9 +572,10 @@ class DownloadEngine(
                 }
             }
 
-            val call = client.newCall(requestBuilder.build())
-            activeCalls[task.id] = call
-            val response = call.execute()
+            val activeCall = client.newCall(requestBuilder.build())
+            call = activeCall
+            registerCall(task.id, activeCall)
+            val response = activeCall.execute()
             response.use { resp ->
                 if (!resp.isSuccessful) {
                     if (resp.code == 416 && downloaded > 0L && total > 0L && downloaded >= total) {
@@ -280,8 +709,33 @@ class DownloadEngine(
                 }
             }
         } finally {
-            activeCalls.remove(task.id)
             runCatching { raf?.close() }
+            call?.let { unregisterCall(task.id, it) }
+        }
+    }
+
+    private fun baseRequest(task: DownloadEntity): Request.Builder {
+        val builder = Request.Builder()
+            .url(task.url)
+            .header(
+                "User-Agent",
+                task.userAgent?.takeIf { it.isNotBlank() } ?: DEFAULT_USER_AGENT,
+            )
+        if (!task.cookie.isNullOrBlank()) {
+            builder.header("Cookie", task.cookie)
+        }
+        if (!task.referer.isNullOrBlank()) {
+            builder.header("Referer", task.referer)
+        }
+        return builder
+    }
+
+    private fun writeFully(channel: FileChannel, buffer: ByteBuffer, position: Long) {
+        var offset = position
+        while (buffer.hasRemaining()) {
+            val written = channel.write(buffer, offset)
+            if (written <= 0) throw IOException("Could not write to the download file")
+            offset += written
         }
     }
 
@@ -343,16 +797,30 @@ class DownloadEngine(
         private const val SAMPLE_INTERVAL_MS = 500L
         private const val PERSIST_INTERVAL_MS = 500L
         private const val NOTIFY_INTERVAL_MS = 800L
+        private const val MAX_PARTS = 8
+        private const val MIN_PART_BYTES = 1024L * 1024L
+        private const val MIN_MULTIPART_BYTES = 2L * 1024L * 1024L
+        private const val MAX_PART_RETRIES = 3
+        private const val RETRY_BASE_MS = 1000L
 
         private val CONTENT_RANGE_TOTAL = Regex("bytes\\s+\\d+-\\d+/(\\d+)")
+        private val CONTENT_RANGE_UNSATISFIED = Regex("bytes\\s+\\*/(\\d+)")
+        private val CONTENT_RANGE_START = Regex("bytes\\s+(\\d+)-")
         private val CONTENT_DISPOSITION_FILENAME =
             Regex("(?i)filename\\*?=(?:\"([^\"]+)\"|([^;]+))")
         private const val INVALID_FILE_CHARS = "\\/:*?\"<>|"
 
         fun parseContentRangeTotal(header: String?): Long? {
             if (header == null) return null
-            val match = CONTENT_RANGE_TOTAL.find(header) ?: return null
+            val match = CONTENT_RANGE_TOTAL.find(header)
+                ?: CONTENT_RANGE_UNSATISFIED.find(header)
+                ?: return null
             return match.groupValues[1].toLongOrNull()
+        }
+
+        fun parseContentRangeStart(header: String?): Long? {
+            if (header == null) return null
+            return CONTENT_RANGE_START.find(header)?.groupValues?.get(1)?.toLongOrNull()
         }
 
         fun sanitizeFileName(raw: String): String {

@@ -8,10 +8,15 @@ import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [DownloadEntity::class], version = 2, exportSchema = false)
+@Database(
+    entities = [DownloadEntity::class, DownloadPartEntity::class],
+    version = 3,
+    exportSchema = false,
+)
 @TypeConverters(Converters::class)
 abstract class FourDmDatabase : RoomDatabase() {
     abstract fun downloadDao(): DownloadDao
+    abstract fun downloadPartDao(): DownloadPartDao
 
     companion object {
         @Volatile
@@ -29,6 +34,30 @@ abstract class FourDmDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `download_parts` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `downloadId` INTEGER NOT NULL,
+                        `partIndex` INTEGER NOT NULL,
+                        `startByte` INTEGER NOT NULL,
+                        `endByte` INTEGER NOT NULL,
+                        `downloadedBytes` INTEGER NOT NULL,
+                        `completed` INTEGER NOT NULL,
+                        FOREIGN KEY(`downloadId`) REFERENCES `downloads`(`id`)
+                            ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_download_parts_downloadId` " +
+                        "ON `download_parts` (`downloadId`)",
+                )
+            }
+        }
+
         fun create(context: Context): FourDmDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -36,7 +65,7 @@ abstract class FourDmDatabase : RoomDatabase() {
                     FourDmDatabase::class.java,
                     "fourdm.db",
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { instance = it }
             }

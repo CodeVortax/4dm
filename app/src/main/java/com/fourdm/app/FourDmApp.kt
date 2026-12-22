@@ -18,7 +18,9 @@ class FourDmApp : Application() {
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     val database: FourDmDatabase by lazy { FourDmDatabase.create(this) }
-    val repository: DownloadRepository by lazy { DownloadRepository(database.downloadDao()) }
+    val repository: DownloadRepository by lazy {
+        DownloadRepository(database.downloadDao(), database.downloadPartDao())
+    }
     val settingsRepository: SettingsRepository by lazy { SettingsRepository(this) }
     val downloadEngine: DownloadEngine by lazy { DownloadEngine(this, repository) }
     val updateChecker: UpdateChecker by lazy { UpdateChecker() }

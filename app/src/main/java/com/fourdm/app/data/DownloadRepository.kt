@@ -2,7 +2,10 @@ package com.fourdm.app.data
 
 import kotlinx.coroutines.flow.Flow
 
-class DownloadRepository(private val dao: DownloadDao) {
+class DownloadRepository(
+    private val dao: DownloadDao,
+    private val partDao: DownloadPartDao,
+) {
     fun observeAll(): Flow<List<DownloadEntity>> = dao.observeAll()
 
     suspend fun getById(id: Long): DownloadEntity? = dao.getById(id)
@@ -43,4 +46,18 @@ class DownloadRepository(private val dao: DownloadDao) {
     }
 
     suspend fun delete(id: Long) = dao.deleteById(id)
+
+    suspend fun getParts(downloadId: Long): List<DownloadPartEntity> =
+        partDao.getForDownload(downloadId)
+
+    suspend fun insertParts(parts: List<DownloadPartEntity>): List<Long> =
+        partDao.insertAll(parts)
+
+    suspend fun updatePart(id: Long, downloadedBytes: Long, completed: Boolean) {
+        partDao.updateProgress(id, downloadedBytes, completed)
+    }
+
+    suspend fun deleteParts(downloadId: Long) {
+        partDao.deleteForDownload(downloadId)
+    }
 }
