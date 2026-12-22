@@ -86,7 +86,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.fourdm.app.data.Bookmark
 import com.fourdm.app.data.BrowserQuickAction
 import com.fourdm.app.data.HistoryEntry
-import com.fourdm.app.ui.theme.FourDmPalette
+import com.fourdm.app.ui.theme.FourDmColors
 
 @Composable
 fun BrowserScreen(
@@ -277,7 +277,7 @@ fun BrowserScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(FourDmPalette.White),
+            .background(FourDmColors.Page),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             BrowserToolbar(
@@ -362,7 +362,7 @@ fun BrowserScreen(
                         .padding(top = 4.dp, bottom = 8.dp)
                         .width(250.dp)
                         .fillMaxHeight(),
-                    color = FourDmPalette.White,
+                    color = FourDmColors.MenuSurface,
                     shadowElevation = 8.dp,
                     shape = RoundedCornerShape(8.dp),
                 ) {
@@ -583,7 +583,7 @@ fun BrowserScreen(
                 title = {
                     Text(
                         text = "Tab button long-press",
-                        color = FourDmPalette.TextPrimary,
+                        color = FourDmColors.TextPrimary,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Medium,
                     )
@@ -605,7 +605,7 @@ fun BrowserScreen(
                                 Spacer(Modifier.width(8.dp))
                                 Text(
                                     text = quickActionLabel(action),
-                                    color = FourDmPalette.TextPrimary,
+                                    color = FourDmColors.TextPrimary,
                                     fontSize = 16.sp,
                                 )
                             }
@@ -613,14 +613,14 @@ fun BrowserScreen(
                         Spacer(Modifier.height(4.dp))
                         Text(
                             text = "A short press always opens tabs. This action runs when you hold the tab counter.",
-                            color = FourDmPalette.TextSecondary,
+                            color = FourDmColors.TextSecondary,
                             fontSize = 16.sp,
                         )
                     }
                 },
                 confirmButton = {
                     TextButton(onClick = { showShortcutDialog = false }) {
-                        Text("OK", color = FourDmPalette.PurpleAction)
+                        Text("OK", color = FourDmColors.PurpleAction)
                     }
                 },
             )
@@ -634,7 +634,7 @@ fun BrowserScreen(
                 title = {
                     Text(
                         text = "Link",
-                        color = FourDmPalette.TextPrimary,
+                        color = FourDmColors.TextPrimary,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Medium,
                     )
@@ -642,7 +642,7 @@ fun BrowserScreen(
                 text = {
                     Text(
                         text = pressedUrl,
-                        color = FourDmPalette.TextSecondary,
+                        color = FourDmColors.TextSecondary,
                         fontSize = 16.sp,
                         maxLines = 4,
                         overflow = TextOverflow.Ellipsis,
@@ -665,7 +665,7 @@ fun BrowserScreen(
                             Toast.makeText(context, "Added to downloads", Toast.LENGTH_SHORT).show()
                         },
                     ) {
-                        Text("Download", color = FourDmPalette.PurpleAction)
+                        Text("Download", color = FourDmColors.PurpleAction)
                     }
                 },
                 dismissButton = {
@@ -677,7 +677,7 @@ fun BrowserScreen(
                                     BrowserTab.openExternal(context, pressedUrl)
                                 },
                             ) {
-                                Text("Open", color = FourDmPalette.PurpleAction)
+                                Text("Open", color = FourDmColors.PurpleAction)
                             }
                             TextButton(
                                 onClick = {
@@ -687,11 +687,11 @@ fun BrowserScreen(
                                     Toast.makeText(context, "Link copied", Toast.LENGTH_SHORT).show()
                                 },
                             ) {
-                                Text("Copy", color = FourDmPalette.PurpleAction)
+                                Text("Copy", color = FourDmColors.PurpleAction)
                             }
                         }
                         TextButton(onClick = { activeTab.longPressUrl = null }) {
-                            Text("Cancel", color = FourDmPalette.PurpleAction)
+                            Text("Cancel", color = FourDmColors.PurpleAction)
                         }
                     }
                 },
@@ -855,7 +855,7 @@ private fun RowScope.OverflowTopIcon(
         Icon(
             imageVector = icon,
             contentDescription = description,
-            tint = FourDmPalette.Icon.copy(alpha = if (enabled) 1f else 0.35f),
+            tint = FourDmColors.Icon.copy(alpha = if (enabled) 1f else 0.35f),
             modifier = Modifier.size(24.dp),
         )
     }
@@ -882,14 +882,14 @@ private fun OverflowItem(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = FourDmPalette.Icon.copy(alpha = if (enabled) 1f else 0.35f),
+            tint = FourDmColors.Icon.copy(alpha = if (enabled) 1f else 0.35f),
             modifier = Modifier.size(24.dp),
         )
         Spacer(Modifier.width(16.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = label,
-                color = FourDmPalette.TextPrimary.copy(alpha = if (enabled) 1f else 0.35f),
+                color = FourDmColors.TextPrimary.copy(alpha = if (enabled) 1f else 0.35f),
                 fontSize = 16.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -897,7 +897,7 @@ private fun OverflowItem(
             if (subtitle != null) {
                 Text(
                     text = subtitle,
-                    color = FourDmPalette.TextSecondary,
+                    color = FourDmColors.TextSecondary,
                     fontSize = 12.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -909,9 +909,9 @@ private fun OverflowItem(
                 checked = checked,
                 onCheckedChange = null,
                 colors = CheckboxDefaults.colors(
-                    checkedColor = FourDmPalette.PurpleAction,
-                    checkmarkColor = FourDmPalette.White,
-                    uncheckedColor = FourDmPalette.Icon,
+                    checkedColor = FourDmColors.PurpleAction,
+                    checkmarkColor = FourDmColors.OnAccent,
+                    uncheckedColor = FourDmColors.Icon,
                 ),
             )
         }
@@ -920,7 +920,7 @@ private fun OverflowItem(
 
 @Composable
 private fun OverflowDivider() {
-    HorizontalDivider(thickness = 1.dp, color = FourDmPalette.Divider)
+    HorizontalDivider(thickness = 1.dp, color = FourDmColors.Divider)
 }
 
 internal fun quickActionLabel(action: BrowserQuickAction): String = when (action) {

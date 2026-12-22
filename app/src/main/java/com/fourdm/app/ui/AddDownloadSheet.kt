@@ -70,7 +70,7 @@ import com.fourdm.app.data.ConflictPolicy
 import com.fourdm.app.download.DownloadEngine
 import com.fourdm.app.download.Format
 import com.fourdm.app.storage.StorageAccess
-import com.fourdm.app.ui.theme.FourDmPalette
+import com.fourdm.app.ui.theme.FourDmColors
 import java.io.File
 import java.io.IOException
 import java.util.Locale
@@ -204,7 +204,7 @@ fun AddDownloadDialog(
         Surface(
             modifier = Modifier.width(310.dp),
             shape = RoundedCornerShape(4.dp),
-            color = FourDmPalette.Page,
+            color = FourDmColors.DialogSurface,
         ) {
             Column(
                 modifier = Modifier
@@ -216,7 +216,7 @@ fun AddDownloadDialog(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = "Download file",
-                        color = FourDmPalette.TextPrimary,
+                        color = FourDmColors.TextPrimary,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.weight(1f),
@@ -233,7 +233,7 @@ fun AddDownloadDialog(
                         Icon(
                             imageVector = Icons.Rounded.OpenInNew,
                             contentDescription = "Open link in browser",
-                            tint = FourDmPalette.PurpleAction,
+                            tint = FourDmColors.PurpleAction,
                         )
                     }
                 }
@@ -242,7 +242,7 @@ fun AddDownloadDialog(
                 if (errorMessage != null) {
                     Text(
                         text = errorMessage,
-                        color = FourDmPalette.DialogWarning,
+                        color = FourDmColors.DialogWarning,
                         fontSize = 14.sp,
                         modifier = Modifier
                             .clickable(enabled = DownloadsViewModel.isValidHttpUrl(link.trim())) {
@@ -257,7 +257,7 @@ fun AddDownloadDialog(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = "Link:",
-                        color = FourDmPalette.TextPrimary,
+                        color = FourDmColors.TextPrimary,
                         fontSize = 14.sp,
                         modifier = Modifier.weight(1f),
                     )
@@ -271,7 +271,7 @@ fun AddDownloadDialog(
                         Icon(
                             Icons.Rounded.ContentCopy,
                             contentDescription = "Copy link",
-                            tint = FourDmPalette.Icon,
+                            tint = FourDmColors.Icon,
                             modifier = Modifier.size(18.dp),
                         )
                     }
@@ -283,7 +283,7 @@ fun AddDownloadDialog(
                         Icon(
                             Icons.Rounded.Share,
                             contentDescription = "Share link",
-                            tint = FourDmPalette.Icon,
+                            tint = FourDmColors.Icon,
                             modifier = Modifier.size(18.dp),
                         )
                     }
@@ -304,7 +304,7 @@ fun AddDownloadDialog(
                 Spacer(Modifier.height(14.dp))
                 Text(
                     text = "Referrer page link",
-                    color = FourDmPalette.TextPrimary,
+                    color = FourDmColors.TextPrimary,
                     fontSize = 14.sp,
                 )
                 UnderlinedField(
@@ -317,7 +317,7 @@ fun AddDownloadDialog(
                 Spacer(Modifier.height(14.dp))
                 Text(
                     text = "Save as:",
-                    color = FourDmPalette.TextPrimary,
+                    color = FourDmColors.TextPrimary,
                     fontSize = 14.sp,
                 )
                 Row(verticalAlignment = Alignment.Bottom) {
@@ -339,19 +339,19 @@ fun AddDownloadDialog(
                 Spacer(Modifier.height(14.dp))
                 Text(
                     text = "Size: ${size?.let { Format.bytes(it) } ?: "Unknown"}",
-                    color = FourDmPalette.TextPrimary,
+                    color = FourDmColors.TextPrimary,
                     fontSize = 14.sp,
                 )
                 Row {
-                    Text("Storage: ", color = FourDmPalette.TextSecondary, fontSize = 14.sp)
+                    Text("Storage: ", color = FourDmColors.TextSecondary, fontSize = 14.sp)
                     Text(
                         text = Format.bytes(storage.first),
-                        color = FourDmPalette.DialogWarning,
+                        color = FourDmColors.DialogWarning,
                         fontSize = 14.sp,
                     )
                     Text(
                         text = " / ${Format.bytes(storage.second)}, ${storage.third}% free",
-                        color = FourDmPalette.TextSecondary,
+                        color = FourDmColors.TextSecondary,
                         fontSize = 14.sp,
                     )
                 }
@@ -361,13 +361,13 @@ fun AddDownloadDialog(
                     Icon(
                         imageVector = Icons.Rounded.Folder,
                         contentDescription = null,
-                        tint = FourDmPalette.Icon,
+                        tint = FourDmColors.Icon,
                         modifier = Modifier.size(20.dp),
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = folder.absolutePath,
-                        color = FourDmPalette.TextSecondary,
+                        color = FourDmColors.TextSecondary,
                         fontSize = 13.sp,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -377,13 +377,13 @@ fun AddDownloadDialog(
                         Icon(
                             imageVector = Icons.Rounded.Folder,
                             contentDescription = "Choose save folder",
-                            tint = FourDmPalette.PurpleAction,
+                            tint = FourDmColors.PurpleAction,
                         )
                     }
                 }
                 if (!hasStorageAccess) {
                     TextButton(onClick = onRequestStorageAccess) {
-                        Text("Allow file access to use Downloads", color = FourDmPalette.PurpleAction)
+                        Text("Allow file access to use Downloads", color = FourDmColors.PurpleAction)
                     }
                 }
 
@@ -398,7 +398,7 @@ fun AddDownloadDialog(
                         Spacer(Modifier.height(4.dp))
                         Text(
                             text = "Parts: $parts",
-                            color = FourDmPalette.TextPrimary,
+                            color = FourDmColors.TextPrimary,
                             fontSize = 14.sp,
                         )
                         Slider(
@@ -411,7 +411,7 @@ fun AddDownloadDialog(
                             text = "Speed limit: ${
                                 if (speedLimit <= 0L) "Unlimited" else Format.speed(speedLimit)
                             }",
-                            color = FourDmPalette.TextPrimary,
+                            color = FourDmColors.TextPrimary,
                             fontSize = 14.sp,
                         )
                         Slider(
@@ -423,7 +423,7 @@ fun AddDownloadDialog(
                         Spacer(Modifier.height(6.dp))
                         Text(
                             text = "If a file already exists",
-                            color = FourDmPalette.TextPrimary,
+                            color = FourDmColors.TextPrimary,
                             fontSize = 14.sp,
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -453,11 +453,11 @@ fun AddDownloadDialog(
                             onDismiss()
                         },
                     ) {
-                        Text("ADD", color = FourDmPalette.PurpleAction)
+                        Text("ADD", color = FourDmColors.PurpleAction)
                     }
                     Spacer(Modifier.weight(1f))
                     TextButton(onClick = onDismiss) {
-                        Text("CANCEL", color = FourDmPalette.PurpleAction)
+                        Text("CANCEL", color = FourDmColors.PurpleAction)
                     }
                     TextButton(
                         enabled = DownloadsViewModel.isValidHttpUrl(link.trim()) && !connecting,
@@ -476,7 +476,7 @@ fun AddDownloadDialog(
                                 connected -> "START"
                                 else -> "CONNECT"
                             },
-                            color = FourDmPalette.PurpleAction,
+                            color = FourDmColors.PurpleAction,
                         )
                     }
                 }
@@ -515,10 +515,10 @@ private fun UnderlinedField(
                 .padding(vertical = 8.dp),
             singleLine = true,
             textStyle = MaterialTheme.typography.bodyMedium.copy(
-                color = FourDmPalette.TextPrimary,
+                color = FourDmColors.TextPrimary,
                 fontSize = 16.sp,
             ),
-            cursorBrush = SolidColor(FourDmPalette.Purple),
+            cursorBrush = SolidColor(FourDmColors.Purple),
             keyboardOptions = KeyboardOptions(
                 keyboardType = keyboardType,
                 imeAction = imeAction,
@@ -532,14 +532,14 @@ private fun UnderlinedField(
                 if (value.isEmpty()) {
                     Text(
                         text = hint,
-                        color = FourDmPalette.TextSecondary,
+                        color = FourDmColors.TextSecondary,
                         fontSize = 16.sp,
                     )
                 }
                 inner()
             },
         )
-        HorizontalDivider(thickness = 1.dp, color = FourDmPalette.Divider)
+        HorizontalDivider(thickness = 1.dp, color = FourDmColors.Divider)
     }
 }
 
@@ -560,14 +560,14 @@ private fun SettingCheck(
             checked = checked,
             onCheckedChange = null,
             colors = CheckboxDefaults.colors(
-                checkedColor = FourDmPalette.PurpleAction,
-                checkmarkColor = FourDmPalette.White,
-                uncheckedColor = FourDmPalette.Icon,
+                checkedColor = FourDmColors.PurpleAction,
+                checkmarkColor = FourDmColors.OnAccent,
+                uncheckedColor = FourDmColors.Icon,
             ),
         )
         Text(
             text = label,
-            color = FourDmPalette.TextPrimary,
+            color = FourDmColors.TextPrimary,
             fontSize = 16.sp,
         )
     }
@@ -590,19 +590,19 @@ internal fun FolderPickerDialog(
         Surface(
             modifier = Modifier.width(310.dp),
             shape = RoundedCornerShape(4.dp),
-            color = FourDmPalette.Page,
+            color = FourDmColors.DialogSurface,
         ) {
             Column(modifier = Modifier.padding(24.dp)) {
                 Text(
                     text = "Choose folder",
-                    color = FourDmPalette.TextPrimary,
+                    color = FourDmColors.TextPrimary,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Medium,
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
                     text = current.absolutePath,
-                    color = FourDmPalette.TextSecondary,
+                    color = FourDmColors.TextSecondary,
                     fontSize = 12.sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -625,11 +625,11 @@ internal fun FolderPickerDialog(
                             Icon(
                                 Icons.Rounded.Folder,
                                 contentDescription = null,
-                                tint = FourDmPalette.Icon,
+                                tint = FourDmColors.Icon,
                                 modifier = Modifier.size(20.dp),
                             )
                             Spacer(Modifier.width(10.dp))
-                            Text("..", color = FourDmPalette.TextPrimary, fontSize = 16.sp)
+                            Text("..", color = FourDmColors.TextPrimary, fontSize = 16.sp)
                         }
                     }
                     children.forEach { child ->
@@ -643,13 +643,13 @@ internal fun FolderPickerDialog(
                             Icon(
                                 Icons.Rounded.Folder,
                                 contentDescription = null,
-                                tint = FourDmPalette.Icon,
+                                tint = FourDmColors.Icon,
                                 modifier = Modifier.size(20.dp),
                             )
                             Spacer(Modifier.width(10.dp))
                             Text(
                                 text = child.name,
-                                color = FourDmPalette.TextPrimary,
+                                color = FourDmColors.TextPrimary,
                                 fontSize = 16.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -663,10 +663,10 @@ internal fun FolderPickerDialog(
                     horizontalArrangement = Arrangement.End,
                 ) {
                     TextButton(onClick = onDismiss) {
-                        Text("CANCEL", color = FourDmPalette.PurpleAction)
+                        Text("CANCEL", color = FourDmColors.PurpleAction)
                     }
                     TextButton(onClick = { onPick(current) }) {
-                        Text("USE FOLDER", color = FourDmPalette.PurpleAction)
+                        Text("USE FOLDER", color = FourDmColors.PurpleAction)
                     }
                 }
             }

@@ -70,7 +70,7 @@ import com.fourdm.app.data.BrowserQuickAction
 import com.fourdm.app.data.ConflictPolicy
 import com.fourdm.app.data.SettingsRepository
 import com.fourdm.app.storage.StorageAccess
-import com.fourdm.app.ui.theme.FourDmPalette
+import com.fourdm.app.ui.theme.FourDmColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -122,7 +122,7 @@ fun SettingsScreen(
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        Surface(color = FourDmPalette.Purple) {
+        Surface(color = FourDmColors.Purple) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -135,12 +135,12 @@ fun SettingsScreen(
                     Icon(
                         imageVector = Icons.Rounded.ArrowBack,
                         contentDescription = "Back",
-                        tint = FourDmPalette.White,
+                        tint = FourDmColors.White,
                     )
                 }
                 Text(
                     text = "Settings",
-                    color = FourDmPalette.White,
+                    color = FourDmColors.White,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Medium,
                 )
@@ -548,7 +548,7 @@ private fun ScheduleTimeRow(
         )
         Text(
             text = value,
-            color = FourDmPalette.PurpleAction,
+            color = FourDmColors.PurpleAction,
             fontSize = 15.sp,
             fontWeight = FontWeight.Medium,
         )

@@ -39,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -55,7 +56,7 @@ import androidx.core.view.WindowCompat
 import com.fourdm.app.BuildConfig
 import com.fourdm.app.download.ScheduleManager
 import com.fourdm.app.storage.StorageAccess
-import com.fourdm.app.ui.theme.FourDmPalette
+import com.fourdm.app.ui.theme.FourDmColors
 
 private enum class HomeScreen {
     BROWSER,
@@ -160,8 +161,9 @@ fun FourDmRoot(viewModel: DownloadsViewModel) {
 
     SideEffect {
         val window = activity?.window ?: return@SideEffect
+        val lightBackground = MaterialTheme.colorScheme.background.luminance() > 0.5f
         WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars =
-            screen == HomeScreen.BROWSER
+            screen == HomeScreen.BROWSER && lightBackground
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -293,7 +295,7 @@ fun FourDmRoot(viewModel: DownloadsViewModel) {
             title = {
                 Text(
                     text = "Update available",
-                    color = FourDmPalette.TextPrimary,
+                    color = FourDmColors.TextPrimary,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Medium,
                 )
@@ -302,14 +304,14 @@ fun FourDmRoot(viewModel: DownloadsViewModel) {
                 Column {
                     Text(
                         text = "4DM ${availableUpdate.version} is available. You're running ${BuildConfig.VERSION_NAME}.",
-                        color = FourDmPalette.TextSecondary,
+                        color = FourDmColors.TextSecondary,
                         fontSize = 16.sp,
                     )
                     if (availableUpdate.notes.isNotBlank()) {
                         Spacer(Modifier.height(10.dp))
                         Text(
                             text = availableUpdate.notes.trim(),
-                            color = FourDmPalette.TextSecondary,
+                            color = FourDmColors.TextSecondary,
                             fontSize = 14.sp,
                             maxLines = 10,
                             overflow = TextOverflow.Ellipsis,
@@ -329,7 +331,7 @@ fun FourDmRoot(viewModel: DownloadsViewModel) {
                             ).show()
                         },
                     ) {
-                        Text("Download APK", color = FourDmPalette.PurpleAction)
+                        Text("Download APK", color = FourDmColors.PurpleAction)
                     }
                 }
             },
@@ -347,11 +349,11 @@ fun FourDmRoot(viewModel: DownloadsViewModel) {
                                 }
                             },
                         ) {
-                            Text("Release page", color = FourDmPalette.PurpleAction)
+                            Text("Release page", color = FourDmColors.PurpleAction)
                         }
                     }
                     TextButton(onClick = viewModel::dismissUpdateState) {
-                        Text("Later", color = FourDmPalette.PurpleAction)
+                        Text("Later", color = FourDmColors.PurpleAction)
                     }
                 }
             },

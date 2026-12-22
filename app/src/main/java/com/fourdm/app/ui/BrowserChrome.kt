@@ -75,7 +75,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.fourdm.app.ui.theme.FourDmPalette
+import com.fourdm.app.ui.theme.FourDmColors
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
@@ -98,7 +98,7 @@ internal fun BrowserToolbar(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = FourDmPalette.White,
+        color = FourDmColors.ToolbarSurface,
         shadowElevation = 1.dp,
     ) {
         Column(modifier = Modifier.statusBarsPadding()) {
@@ -126,12 +126,12 @@ internal fun BrowserToolbar(
                 Box(
                     modifier = Modifier
                         .size(24.dp)
-                        .border(2.dp, FourDmPalette.Icon, RoundedCornerShape(2.dp)),
+                        .border(2.dp, FourDmColors.Icon, RoundedCornerShape(2.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = tabCount.toString(),
-                        color = FourDmPalette.TextSecondary,
+                        color = FourDmColors.TextSecondary,
                         fontSize = 12.sp,
                         maxLines = 1,
                     )
@@ -155,10 +155,10 @@ internal fun BrowserToolbar(
                         modifier = Modifier.weight(1f),
                         singleLine = true,
                         textStyle = androidx.compose.material3.MaterialTheme.typography.bodyMedium.copy(
-                            color = FourDmPalette.TextPrimary,
+                            color = FourDmColors.TextPrimary,
                             fontSize = 15.sp,
                         ),
-                        cursorBrush = SolidColor(FourDmPalette.Purple),
+                        cursorBrush = SolidColor(FourDmColors.Purple),
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Uri,
                             imeAction = ImeAction.Go,
@@ -168,7 +168,7 @@ internal fun BrowserToolbar(
                             if (address.isEmpty()) {
                                 Text(
                                     text = "Search",
-                                    color = FourDmPalette.TextSecondary,
+                                    color = FourDmColors.TextSecondary,
                                     fontSize = 15.sp,
                                 )
                             }
@@ -183,7 +183,7 @@ internal fun BrowserToolbar(
                         Icon(
                             imageVector = Icons.Rounded.Refresh,
                             contentDescription = "Reload",
-                            tint = FourDmPalette.TextSecondary.copy(
+                            tint = FourDmColors.TextSecondary.copy(
                                 alpha = if (reloadEnabled) 1f else 0.35f,
                             ),
                             modifier = Modifier.size(18.dp),
@@ -225,7 +225,7 @@ private fun ToolbarIcon(
         Icon(
             imageVector = icon,
             contentDescription = description,
-            tint = FourDmPalette.Icon.copy(alpha = if (enabled) 1f else 0.35f),
+            tint = FourDmColors.Icon.copy(alpha = if (enabled) 1f else 0.35f),
             modifier = Modifier.size(24.dp),
         )
     }
@@ -279,7 +279,7 @@ internal fun TabsDrawer(
                 .fillMaxHeight()
                 .width(260.dp)
                 .offset { IntOffset(dragOffset.roundToInt(), 0) }
-                .background(FourDmPalette.White)
+                .background(FourDmColors.DrawerSurface)
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .draggable(
@@ -303,14 +303,14 @@ internal fun TabsDrawer(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp)
-                    .background(FourDmPalette.DrawerHeader)
+                    .background(FourDmColors.DrawerHeader)
                     .padding(start = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
                     imageVector = Icons.Rounded.List,
                     contentDescription = null,
-                    tint = FourDmPalette.Icon,
+                    tint = FourDmColors.Icon,
                     modifier = Modifier.size(24.dp),
                 )
                 Spacer(Modifier.width(8.dp))
@@ -321,10 +321,10 @@ internal fun TabsDrawer(
                         modifier = Modifier.weight(1f),
                         singleLine = true,
                         textStyle = androidx.compose.material3.MaterialTheme.typography.bodyLarge.copy(
-                            color = FourDmPalette.TextPrimary,
+                            color = FourDmColors.TextPrimary,
                             fontSize = 16.sp,
                         ),
-                        cursorBrush = SolidColor(FourDmPalette.Purple),
+                        cursorBrush = SolidColor(FourDmColors.Purple),
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Text,
                             imeAction = ImeAction.Search,
@@ -333,7 +333,7 @@ internal fun TabsDrawer(
                             if (query.isEmpty()) {
                                 Text(
                                     text = "Search tabs",
-                                    color = FourDmPalette.TextSecondary,
+                                    color = FourDmColors.TextSecondary,
                                     fontSize = 16.sp,
                                 )
                             }
@@ -343,7 +343,7 @@ internal fun TabsDrawer(
                 } else {
                     Text(
                         text = "Tabs",
-                        color = FourDmPalette.TextPrimary,
+                        color = FourDmColors.TextPrimary,
                         fontSize = 22.sp,
                         fontWeight = androidx.compose.ui.text.font.FontWeight.Light,
                         modifier = Modifier.weight(1f),
@@ -358,7 +358,7 @@ internal fun TabsDrawer(
                     Icon(
                         imageVector = if (searchActive) Icons.Rounded.Close else Icons.Rounded.Search,
                         contentDescription = if (searchActive) "Close tab search" else "Search tabs",
-                        tint = FourDmPalette.Icon,
+                        tint = FourDmColors.Icon,
                         modifier = Modifier.size(24.dp),
                     )
                 }
@@ -373,9 +373,9 @@ internal fun TabsDrawer(
                             .height(56.dp)
                             .background(
                                 if (tab.id == activeTabId) {
-                                    FourDmPalette.DrawerActive
+                                    FourDmColors.DrawerActive
                                 } else {
-                                    FourDmPalette.White
+                                    FourDmColors.DrawerSurface
                                 },
                             )
                             .clickable { onSelect(tab.id) }
@@ -384,7 +384,7 @@ internal fun TabsDrawer(
                     ) {
                         Text(
                             text = "$number.",
-                            color = FourDmPalette.TextSecondary,
+                            color = FourDmColors.TextSecondary,
                             fontSize = 14.sp,
                             textAlign = TextAlign.End,
                             modifier = Modifier.width(26.dp),
@@ -393,7 +393,7 @@ internal fun TabsDrawer(
                         Icon(
                             imageVector = Icons.Rounded.Public,
                             contentDescription = null,
-                            tint = FourDmPalette.Icon,
+                            tint = FourDmColors.Icon,
                             modifier = Modifier.size(20.dp),
                         )
                         Spacer(Modifier.width(10.dp))
@@ -401,7 +401,7 @@ internal fun TabsDrawer(
                             text = tab.title.ifBlank {
                                 if (tab.isHome) "New tab" else tab.url
                             },
-                            color = FourDmPalette.TextPrimary,
+                            color = FourDmColors.TextPrimary,
                             fontSize = 16.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -416,7 +416,7 @@ internal fun TabsDrawer(
                             Icon(
                                 imageVector = Icons.Rounded.Close,
                                 contentDescription = "Close tab",
-                                tint = FourDmPalette.Icon,
+                                tint = FourDmColors.Icon,
                                 modifier = Modifier.size(20.dp),
                             )
                         }
@@ -428,7 +428,7 @@ internal fun TabsDrawer(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp)
-                    .background(FourDmPalette.DrawerHeader),
+                    .background(FourDmColors.DrawerHeader),
             ) {
                 DrawerFooterAction(
                     icon = Icons.Rounded.PowerSettingsNew,
@@ -482,7 +482,7 @@ private fun RowScope.DrawerFooterAction(
         Icon(
             imageVector = icon,
             contentDescription = description,
-            tint = FourDmPalette.Icon.copy(alpha = if (enabled) 1f else 0.35f),
+            tint = FourDmColors.Icon.copy(alpha = if (enabled) 1f else 0.35f),
             modifier = Modifier.size(24.dp),
         )
     }
@@ -498,7 +498,7 @@ internal fun BrowserHomePage(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(FourDmPalette.BrowserPage),
+            .background(FourDmColors.BrowserPage),
     ) {
         val logoTop = maxHeight * 0.30f
         Column(
@@ -509,20 +509,20 @@ internal fun BrowserHomePage(
             Box(
                 modifier = Modifier
                     .size(72.dp)
-                    .background(FourDmPalette.PurpleAction, CircleShape),
+                    .background(FourDmColors.PurpleAction, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Search,
                     contentDescription = null,
-                    tint = FourDmPalette.White,
+                    tint = FourDmColors.OnAccent,
                     modifier = Modifier.size(36.dp),
                 )
             }
             Spacer(Modifier.height(12.dp))
             Text(
                 text = "4DM Search",
-                color = FourDmPalette.TextPrimary,
+                color = FourDmColors.TextPrimary,
                 fontSize = 24.sp,
             )
             Spacer(Modifier.height(24.dp))
@@ -532,7 +532,7 @@ internal fun BrowserHomePage(
                     .padding(horizontal = 16.dp)
                     .height(56.dp),
                 shape = CircleShape,
-                color = FourDmPalette.White,
+                color = FourDmColors.MenuSurface,
                 shadowElevation = 6.dp,
             ) {
                 Row(
@@ -545,10 +545,10 @@ internal fun BrowserHomePage(
                         modifier = Modifier.weight(1f),
                         singleLine = true,
                         textStyle = androidx.compose.material3.MaterialTheme.typography.bodyLarge.copy(
-                            color = FourDmPalette.TextPrimary,
+                            color = FourDmColors.TextPrimary,
                             fontSize = 16.sp,
                         ),
-                        cursorBrush = SolidColor(FourDmPalette.Purple),
+                        cursorBrush = SolidColor(FourDmColors.Purple),
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Text,
                             imeAction = ImeAction.Search,
@@ -558,7 +558,7 @@ internal fun BrowserHomePage(
                             if (query.isEmpty()) {
                                 Text(
                                     text = "Search or enter address",
-                                    color = FourDmPalette.TextSecondary,
+                                    color = FourDmColors.TextSecondary,
                                     fontSize = 16.sp,
                                 )
                             }
@@ -573,7 +573,7 @@ internal fun BrowserHomePage(
                         Icon(
                             imageVector = Icons.Rounded.Search,
                             contentDescription = "Search",
-                            tint = FourDmPalette.TextSecondary.copy(
+                            tint = FourDmColors.TextSecondary.copy(
                                 alpha = if (query.isNotBlank()) 1f else 0.35f,
                             ),
                             modifier = Modifier.size(24.dp),

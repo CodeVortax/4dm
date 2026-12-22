@@ -133,7 +133,7 @@ import androidx.core.content.FileProvider
 import com.fourdm.app.data.DownloadEntity
 import com.fourdm.app.data.DownloadStatus
 import com.fourdm.app.download.Format
-import com.fourdm.app.ui.theme.FourDmPalette
+import com.fourdm.app.ui.theme.FourDmColors
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -323,11 +323,11 @@ fun DownloadsScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(FourDmPalette.Page)
+            .background(FourDmColors.Page)
             .navigationBarsPadding(),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            Surface(color = FourDmPalette.Purple) {
+            Surface(color = FourDmColors.Purple) {
                 Column(Modifier.statusBarsPadding()) {
                     Row(
                         modifier = Modifier
@@ -350,10 +350,10 @@ fun DownloadsScreen(
                                     .focusRequester(searchFocus),
                                 singleLine = true,
                                 textStyle = MaterialTheme.typography.bodyLarge.copy(
-                                    color = FourDmPalette.White,
+                                    color = FourDmColors.White,
                                     fontSize = 16.sp,
                                 ),
-                                cursorBrush = SolidColor(FourDmPalette.White),
+                                cursorBrush = SolidColor(FourDmColors.White),
                                 keyboardOptions = KeyboardOptions(
                                     keyboardType = KeyboardType.Text,
                                     imeAction = ImeAction.Search,
@@ -365,7 +365,7 @@ fun DownloadsScreen(
                                     if (query.isEmpty()) {
                                         Text(
                                             text = "Search downloads",
-                                            color = FourDmPalette.UnselectedTab,
+                                            color = FourDmColors.UnselectedTab,
                                             fontSize = 16.sp,
                                         )
                                     }
@@ -379,7 +379,7 @@ fun DownloadsScreen(
                         } else {
                             Text(
                                 text = "4DM",
-                                color = FourDmPalette.White,
+                                color = FourDmColors.White,
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Medium,
                                 modifier = Modifier
@@ -506,7 +506,7 @@ fun DownloadsScreen(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(FourDmPalette.Page),
+                            .background(FourDmColors.Page),
                         contentPadding = PaddingValues(bottom = 80.dp),
                     ) {
                         itemsIndexed(pageDownloads, key = { _, item -> item.id }) { index, entity ->
@@ -523,7 +523,7 @@ fun DownloadsScreen(
                             if (index < pageDownloads.lastIndex) {
                                 HorizontalDivider(
                                     thickness = 1.dp,
-                                    color = FourDmPalette.Divider,
+                                    color = FourDmColors.Divider,
                                 )
                             }
                         }
@@ -556,7 +556,7 @@ fun DownloadsScreen(
             label = "speedDialRotation",
         )
         val fabColor by animateColorAsState(
-            targetValue = if (speedDialOpen) FourDmPalette.Teal else FourDmPalette.PurpleAction,
+            targetValue = if (speedDialOpen) FourDmColors.Teal else FourDmColors.PurpleAction,
             animationSpec = tween(200),
             label = "speedDialColor",
         )
@@ -611,7 +611,7 @@ fun DownloadsScreen(
                 modifier = Modifier.size(56.dp),
                 shape = CircleShape,
                 containerColor = fabColor,
-                contentColor = FourDmPalette.White,
+                contentColor = FourDmColors.OnAccent,
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Add,
@@ -653,7 +653,7 @@ fun DownloadsScreen(
             title = {
                 Text(
                     text = "4DM",
-                    color = FourDmPalette.TextPrimary,
+                    color = FourDmColors.TextPrimary,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Medium,
                 )
@@ -662,26 +662,26 @@ fun DownloadsScreen(
                 Column {
                     Text(
                         text = "A fast, private, open-source download manager with a built-in browser.",
-                        color = FourDmPalette.TextSecondary,
+                        color = FourDmColors.TextSecondary,
                         fontSize = 16.sp,
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
                         text = "Version ${com.fourdm.app.BuildConfig.VERSION_NAME}",
-                        color = FourDmPalette.TextSecondary,
+                        color = FourDmColors.TextSecondary,
                         fontSize = 16.sp,
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
                         text = "Licensed under GNU AGPL-3.0-only\n© 2026 MR.English2008",
-                        color = FourDmPalette.TextSecondary,
+                        color = FourDmColors.TextSecondary,
                         fontSize = 13.sp,
                     )
                 }
             },
             confirmButton = {
                 TextButton(onClick = { aboutDialog = false }) {
-                    Text("OK", color = FourDmPalette.PurpleAction)
+                    Text("OK", color = FourDmColors.PurpleAction)
                 }
             },
         )
@@ -706,7 +706,7 @@ fun DownloadsScreen(
             title = {
                 Text(
                     text = "Delete download?",
-                    color = FourDmPalette.TextPrimary,
+                    color = FourDmColors.TextPrimary,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Medium,
                 )
@@ -714,7 +714,7 @@ fun DownloadsScreen(
             text = {
                 Text(
                     text = "This removes “${entity.fileName}” and its file from your device.",
-                    color = FourDmPalette.TextSecondary,
+                    color = FourDmColors.TextSecondary,
                     fontSize = 16.sp,
                 )
             },
@@ -725,12 +725,12 @@ fun DownloadsScreen(
                         onDelete(entity.id)
                     },
                 ) {
-                    Text("Delete", color = FourDmPalette.PurpleAction)
+                    Text("Delete", color = FourDmColors.PurpleAction)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { deleteTarget = null }) {
-                    Text("Cancel", color = FourDmPalette.PurpleAction)
+                    Text("Cancel", color = FourDmColors.PurpleAction)
                 }
             },
         )
@@ -743,7 +743,7 @@ fun DownloadsScreen(
             title = {
                 Text(
                     text = "Add links",
-                    color = FourDmPalette.TextPrimary,
+                    color = FourDmColors.TextPrimary,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Medium,
                 )
@@ -773,7 +773,7 @@ fun DownloadsScreen(
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 text = url,
-                                color = FourDmPalette.TextSecondary,
+                                color = FourDmColors.TextSecondary,
                                 fontSize = 14.sp,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
@@ -791,12 +791,12 @@ fun DownloadsScreen(
                         if (chosen.isNotEmpty()) onAddUrls(chosen)
                     },
                 ) {
-                    Text("Add", color = FourDmPalette.PurpleAction)
+                    Text("Add", color = FourDmColors.PurpleAction)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { pendingUrls = null }) {
-                    Text("Cancel", color = FourDmPalette.PurpleAction)
+                    Text("Cancel", color = FourDmColors.PurpleAction)
                 }
             },
         )
@@ -819,7 +819,7 @@ private fun TopBarIcon(
         Icon(
             imageVector = icon,
             contentDescription = description,
-            tint = FourDmPalette.White,
+            tint = FourDmColors.White,
             modifier = Modifier.size(24.dp),
         )
     }
@@ -850,7 +850,7 @@ private fun SpeedDialAction(
             ) {
                 Text(
                     text = label,
-                    color = FourDmPalette.White,
+                    color = FourDmColors.White,
                     fontSize = 14.sp,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                 )
@@ -861,7 +861,7 @@ private fun SpeedDialAction(
                 modifier = Modifier.size(40.dp),
                 shape = CircleShape,
                 containerColor = color,
-                contentColor = FourDmPalette.White,
+                contentColor = FourDmColors.OnAccent,
             ) {
                 Icon(
                     imageVector = icon,
@@ -882,8 +882,8 @@ private fun DownloadTabRow(
     ScrollableTabRow(
         selectedTabIndex = pagerState.currentPage,
         modifier = Modifier.fillMaxWidth(),
-        containerColor = FourDmPalette.Purple,
-        contentColor = FourDmPalette.White,
+        containerColor = FourDmColors.Purple,
+        contentColor = FourDmColors.White,
         edgePadding = 0.dp,
         divider = {},
         indicator = { tabPositions ->
@@ -902,7 +902,7 @@ private fun DownloadTabRow(
                         .offset(x = left.dp)
                         .width((right - left).dp)
                         .height(3.dp)
-                        .background(FourDmPalette.Yellow),
+                        .background(FourDmColors.Yellow),
                 )
             }
         },
@@ -922,7 +922,7 @@ private fun DownloadTabRow(
                 text = {
                     Text(
                         text = "$label (${counts[item] ?: 0})",
-                        color = if (selected) FourDmPalette.White else FourDmPalette.UnselectedTab,
+                        color = if (selected) FourDmColors.White else FourDmColors.UnselectedTab,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
@@ -951,7 +951,7 @@ private fun DownloadRow(
     val finished = status == DownloadStatus.FINISHED
     val resumeYes = status == DownloadStatus.PAUSED || status == DownloadStatus.FAILED
     val rowBackground by animateColorAsState(
-        targetValue = if (finished) FourDmPalette.CompletedRow else FourDmPalette.Page,
+        targetValue = if (finished) FourDmColors.CompletedRow else FourDmColors.Page,
         animationSpec = tween(400),
         label = "downloadRowColor",
     )
@@ -978,7 +978,7 @@ private fun DownloadRow(
                 modifier = Modifier
                     .fillMaxHeight()
                     .fillMaxWidth(animatedFraction)
-                    .background(FourDmPalette.Purple.copy(alpha = 0.06f)),
+                    .background(FourDmColors.Purple.copy(alpha = 0.06f)),
             )
         }
         Row(
@@ -995,7 +995,7 @@ private fun DownloadRow(
             Icon(
                 imageVector = fileIconFor(entity.fileName),
                 contentDescription = null,
-                tint = FourDmPalette.Icon,
+                tint = FourDmColors.Icon,
                 modifier = Modifier.size(24.dp),
             )
             Spacer(Modifier.width(10.dp))
@@ -1003,7 +1003,7 @@ private fun DownloadRow(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = entity.fileName,
-                        color = FourDmPalette.TextPrimary,
+                        color = FourDmColors.TextPrimary,
                         fontSize = 14.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1011,7 +1011,7 @@ private fun DownloadRow(
                     )
                     Text(
                         text = " (Resume: ${if (resumeYes) "Yes" else "N/A"})",
-                        color = if (resumeYes) FourDmPalette.ResumeYes else FourDmPalette.TextPrimary,
+                        color = if (resumeYes) FourDmColors.ResumeYes else FourDmColors.TextPrimary,
                         fontSize = 14.sp,
                         maxLines = 1,
                     )
@@ -1020,7 +1020,7 @@ private fun DownloadRow(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = rowLeft(entity, percent),
-                        color = FourDmPalette.TextSecondary,
+                        color = FourDmColors.TextSecondary,
                         fontSize = 11.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1028,7 +1028,7 @@ private fun DownloadRow(
                     )
                     Text(
                         text = rowMiddle(entity),
-                        color = FourDmPalette.TextSecondary,
+                        color = FourDmColors.TextSecondary,
                         fontSize = 11.sp,
                         maxLines = 1,
                         textAlign = TextAlign.Center,
@@ -1036,7 +1036,7 @@ private fun DownloadRow(
                     )
                     Text(
                         text = rowRight(entity),
-                        color = FourDmPalette.TextSecondary,
+                        color = FourDmColors.TextSecondary,
                         fontSize = 11.sp,
                         maxLines = 1,
                         textAlign = TextAlign.End,
@@ -1077,7 +1077,7 @@ private fun DownloadRow(
                             Icon(
                                 Icons.Rounded.MoreVert,
                                 contentDescription = "Finished download actions",
-                                tint = FourDmPalette.Icon,
+                                tint = FourDmColors.Icon,
                                 modifier = Modifier.size(24.dp),
                             )
                         }
@@ -1135,7 +1135,7 @@ private fun CircleRowAction(
         modifier = Modifier
             .size(40.dp)
             .clip(CircleShape)
-            .border(1.dp, FourDmPalette.Divider, CircleShape)
+            .border(1.dp, FourDmColors.Divider, CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -1147,7 +1147,7 @@ private fun CircleRowAction(
             Icon(
                 imageVector = currentIcon,
                 contentDescription = description,
-                tint = FourDmPalette.TextSecondary,
+                tint = FourDmColors.TextSecondary,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -1164,7 +1164,7 @@ private fun EmptyDownloads(
 ) {
     Column(
         modifier = modifier
-            .background(FourDmPalette.Page)
+            .background(FourDmColors.Page)
             .padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -1172,7 +1172,7 @@ private fun EmptyDownloads(
         Icon(
             imageVector = Icons.Rounded.Download,
             contentDescription = null,
-            tint = FourDmPalette.Icon,
+            tint = FourDmColors.Icon,
             modifier = Modifier.size(44.dp),
         )
         Spacer(Modifier.height(16.dp))
@@ -1182,7 +1182,7 @@ private fun EmptyDownloads(
                 hasDownloads && filter != DownloadFilter.ALL -> "Nothing here yet"
                 else -> "No downloads yet"
             },
-            color = FourDmPalette.TextPrimary,
+            color = FourDmColors.TextPrimary,
             fontSize = 20.sp,
             fontWeight = FontWeight.Medium,
             textAlign = TextAlign.Center,
@@ -1195,14 +1195,14 @@ private fun EmptyDownloads(
                     "Try another filter to see your downloads."
                 else -> "Browse the web or paste a direct link. 4DM downloads it in the background."
             },
-            color = FourDmPalette.TextSecondary,
+            color = FourDmColors.TextSecondary,
             fontSize = 14.sp,
             textAlign = TextAlign.Center,
         )
         if (!hasDownloads) {
             Spacer(Modifier.height(20.dp))
             TextButton(onClick = onAddClick) {
-                Text("Add download", color = FourDmPalette.PurpleAction)
+                Text("Add download", color = FourDmColors.PurpleAction)
             }
         }
     }
@@ -1242,7 +1242,7 @@ private fun DownloadDetailsDialog(
                     alpha = dialogAlpha,
                 ),
             shape = RoundedCornerShape(2.dp),
-            color = FourDmPalette.Page,
+            color = FourDmColors.DialogSurface,
         ) {
             Column(
                 modifier = Modifier
@@ -1252,7 +1252,7 @@ private fun DownloadDetailsDialog(
             ) {
                 Text(
                     text = entity.fileName,
-                    color = FourDmPalette.TextPrimary,
+                    color = FourDmColors.TextPrimary,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 2,
@@ -1281,7 +1281,7 @@ private fun DownloadDetailsDialog(
                     Spacer(Modifier.height(6.dp))
                     Text(
                         text = entity.errorMessage,
-                        color = FourDmPalette.DialogWarning,
+                        color = FourDmColors.DialogWarning,
                         fontSize = 14.sp,
                     )
                 }
@@ -1293,17 +1293,17 @@ private fun DownloadDetailsDialog(
                 ) {
                     if (exists) {
                         TextButton(onClick = onOpen) {
-                            Text("Open", color = FourDmPalette.PurpleAction)
+                            Text("Open", color = FourDmColors.PurpleAction)
                         }
                         TextButton(onClick = { shareDownloadedFile(context, entity) }) {
-                            Text("Share", color = FourDmPalette.PurpleAction)
+                            Text("Share", color = FourDmColors.PurpleAction)
                         }
                     }
                     TextButton(onClick = onDelete) {
-                        Text("Delete", color = FourDmPalette.PurpleAction)
+                        Text("Delete", color = FourDmColors.PurpleAction)
                     }
                     TextButton(onClick = onDismiss) {
-                        Text("OK", color = FourDmPalette.PurpleAction)
+                        Text("OK", color = FourDmColors.PurpleAction)
                     }
                 }
             }
@@ -1316,13 +1316,13 @@ private fun DetailLine(label: String, value: String) {
     Column(modifier = Modifier.padding(vertical = 4.dp)) {
         Text(
             text = label,
-            color = FourDmPalette.Purple,
+            color = FourDmColors.Purple,
             fontSize = 11.sp,
             fontWeight = FontWeight.Medium,
         )
         Text(
             text = value,
-            color = FourDmPalette.TextSecondary,
+            color = FourDmColors.TextSecondary,
             fontSize = 16.sp,
             maxLines = 4,
             overflow = TextOverflow.Ellipsis,

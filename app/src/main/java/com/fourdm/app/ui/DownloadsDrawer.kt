@@ -53,7 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fourdm.app.data.DownloadEntity
 import com.fourdm.app.download.Format
-import com.fourdm.app.ui.theme.FourDmPalette
+import com.fourdm.app.ui.theme.FourDmColors
 import java.io.File
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -136,7 +136,7 @@ internal fun DownloadsNavigationDrawer(
                 .fillMaxHeight()
                 .width(260.dp)
                 .offset { IntOffset(dragOffset.roundToInt(), 0) }
-                .background(FourDmPalette.White)
+                .background(FourDmColors.DrawerSurface)
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .draggable(
@@ -160,7 +160,7 @@ internal fun DownloadsNavigationDrawer(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp)
-                    .background(FourDmPalette.DrawerHeader)
+                    .background(FourDmColors.DrawerHeader)
                     .clickable {
                         onDismiss()
                         onOpenSettings()
@@ -171,13 +171,13 @@ internal fun DownloadsNavigationDrawer(
                 Icon(
                     imageVector = Icons.Rounded.Settings,
                     contentDescription = null,
-                    tint = FourDmPalette.Icon,
+                    tint = FourDmColors.Icon,
                     modifier = Modifier.size(24.dp),
                 )
                 Spacer(Modifier.width(10.dp))
                 Text(
                     text = "Settings",
-                    color = FourDmPalette.TextPrimary,
+                    color = FourDmColors.TextPrimary,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Medium,
                 )
@@ -196,9 +196,9 @@ internal fun DownloadsNavigationDrawer(
                             .height(44.dp)
                             .background(
                                 if (selectedType == type) {
-                                    FourDmPalette.DrawerActive
+                                    FourDmColors.DrawerActive
                                 } else {
-                                    FourDmPalette.White
+                                    FourDmColors.DrawerSurface
                                 },
                             )
                             .clickable {
@@ -210,14 +210,14 @@ internal fun DownloadsNavigationDrawer(
                     ) {
                         Text(
                             text = type.label,
-                            color = FourDmPalette.TextPrimary,
+                            color = FourDmColors.TextPrimary,
                             fontSize = 16.sp,
                             modifier = Modifier.weight(1f),
                         )
                         if (count > 0) {
                             Text(
                                 text = count.toString(),
-                                color = FourDmPalette.TextSecondary,
+                                color = FourDmColors.TextSecondary,
                                 fontSize = 12.sp,
                             )
                         }
@@ -240,19 +240,19 @@ internal fun DownloadsNavigationDrawer(
                     Icon(
                         imageVector = Icons.Rounded.Folder,
                         contentDescription = null,
-                        tint = FourDmPalette.Icon,
+                        tint = FourDmColors.Icon,
                         modifier = Modifier.size(20.dp),
                     )
                     Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Save location",
-                            color = FourDmPalette.TextSecondary,
+                            color = FourDmColors.TextSecondary,
                             fontSize = 12.sp,
                         )
                         Text(
                             text = saveLocation,
-                            color = FourDmPalette.TextPrimary,
+                            color = FourDmColors.TextPrimary,
                             fontSize = 13.sp,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
@@ -322,7 +322,7 @@ private fun DrawerSection(
     ) {
         Text(
             text = label,
-            color = FourDmPalette.TextPrimary,
+            color = FourDmColors.TextPrimary,
             fontSize = 15.sp,
             fontWeight = FontWeight.Medium,
             modifier = Modifier.weight(1f),
@@ -330,7 +330,7 @@ private fun DrawerSection(
         Icon(
             imageVector = Icons.Rounded.KeyboardArrowDown,
             contentDescription = null,
-            tint = FourDmPalette.Icon,
+            tint = FourDmColors.Icon,
             modifier = Modifier
                 .size(24.dp)
                 .rotate(rotation),
@@ -359,13 +359,13 @@ private fun DrawerSlider(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = label,
-                color = FourDmPalette.TextPrimary,
+                color = FourDmColors.TextPrimary,
                 fontSize = 14.sp,
                 modifier = Modifier.weight(1f),
             )
             Text(
                 text = valueText,
-                color = FourDmPalette.TextSecondary,
+                color = FourDmColors.TextSecondary,
                 fontSize = 12.sp,
             )
         }
