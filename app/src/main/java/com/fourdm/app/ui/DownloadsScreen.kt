@@ -1,5 +1,7 @@
 package com.fourdm.app.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.webkit.MimeTypeMap
@@ -26,11 +28,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Android
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Movie
@@ -39,21 +44,28 @@ import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,6 +84,8 @@ import com.fourdm.app.data.DownloadEntity
 import com.fourdm.app.data.DownloadStatus
 import com.fourdm.app.download.Format
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -88,6 +102,7 @@ fun DownloadsScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    var query by remember { mutableStateOf("") }
 
     val counts = remember(downloads) {
         mapOf(
@@ -100,14 +115,24 @@ fun DownloadsScreen(
         )
     }
 
-    val filtered = remember(downloads, filter) {
-        when (filter) {
+    val filtered = remember(downloads, filter, query) {
+        val base = when (filter) {
             DownloadFilter.ALL -> downloads
             DownloadFilter.ACTIVE -> downloads.filter {
                 it.status == DownloadStatus.DOWNLOADING || it.status == DownloadStatus.QUEUED
             }
             DownloadFilter.FINISHED -> downloads.filter { it.status == DownloadStatus.FINISHED }
             DownloadFilter.FAILED -> downloads.filter { it.status == DownloadStatus.FAILED }
+        }
+        val needle = query.trim()
+        if (needle.isEmpty()) {
+            base
+        } else {
+            base.filter { entity ->
+                entity.fileName.contains(needle, ignoreCase = true) ||
+                    entity.url.contains(needle, ignoreCase = true) ||
+                    entity.mimeType?.contains(needle, ignoreCase = true) == true
+            }
         }
     }
 
@@ -135,10 +160,30 @@ fun DownloadsScreen(
             }
         }
 
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            singleLine = true,
+            placeholder = { Text("Search downloads") },
+            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+            trailingIcon = {
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { query = "" }) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                    }
+                }
+            },
+            shape = MaterialTheme.shapes.medium,
+        )
+
         if (filtered.isEmpty()) {
             EmptyDownloads(
                 filter = filter,
                 hasDownloads = downloads.isNotEmpty(),
+                isSearching = query.isNotBlank(),
                 onAddClick = onAddClick,
                 modifier = Modifier.fillMaxSize(),
             )
@@ -167,6 +212,7 @@ fun DownloadsScreen(
 private fun EmptyDownloads(
     filter: DownloadFilter,
     hasDownloads: Boolean,
+    isSearching: Boolean,
     onAddClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -191,16 +237,21 @@ private fun EmptyDownloads(
         }
         Spacer(Modifier.height(20.dp))
         Text(
-            text = if (hasDownloads && filter != DownloadFilter.ALL) "Nothing here yet" else "No downloads yet",
+            text = when {
+                isSearching -> "No matches"
+                hasDownloads && filter != DownloadFilter.ALL -> "Nothing here yet"
+                else -> "No downloads yet"
+            },
             style = MaterialTheme.typography.headlineSmall,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            text = if (hasDownloads && filter != DownloadFilter.ALL) {
-                "Try another filter to see your downloads."
-            } else {
-                "Browse the web or paste a direct link — 4DM downloads it in the background."
+            text = when {
+                isSearching -> "Try a different file name, link or type."
+                hasDownloads && filter != DownloadFilter.ALL ->
+                    "Try another filter to see your downloads."
+                else -> "Browse the web or paste a direct link — 4DM downloads it in the background."
             },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -229,6 +280,7 @@ private fun DownloadCard(
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var showDetails by remember { mutableStateOf(false) }
 
     val colors = MaterialTheme.colorScheme
     val status = entity.status
@@ -382,6 +434,14 @@ private fun DownloadCard(
                             }
                         }
                         DropdownMenuItem(
+                            text = { Text("Details") },
+                            onClick = {
+                                menuExpanded = false
+                                showDetails = true
+                            },
+                            leadingIcon = { Icon(Icons.Rounded.Info, contentDescription = null) },
+                        )
+                        DropdownMenuItem(
                             text = { Text("Delete", color = colors.error) },
                             onClick = {
                                 menuExpanded = false
@@ -480,6 +540,176 @@ private fun DownloadCard(
             },
         )
     }
+
+    if (showDetails) {
+        DownloadDetailsSheet(
+            entity = entity,
+            onOpen = onOpen,
+            onDelete = {
+                showDetails = false
+                showDeleteDialog = true
+            },
+            onDismiss = { showDetails = false },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DownloadDetailsSheet(
+    entity: DownloadEntity,
+    onOpen: () -> Unit,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val file = remember(entity.filePath) { File(entity.filePath) }
+    val exists = remember(file, entity.updatedAt) { file.exists() }
+    val dateFormat = remember { SimpleDateFormat("MMM d, yyyy • HH:mm", Locale.getDefault()) }
+    val hasTotal = entity.totalBytes > 0L
+    val fraction = if (hasTotal) {
+        (entity.downloadedBytes.toFloat() / entity.totalBytes.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = fileIconFor(entity.fileName),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = entity.fileName,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = statusLine(entity),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            if (hasTotal) {
+                Spacer(Modifier.height(16.dp))
+                LinearProgressIndicator(
+                    progress = { fraction },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(3.dp)),
+                )
+            }
+
+            Spacer(Modifier.height(16.dp))
+            HorizontalDivider()
+            Spacer(Modifier.height(12.dp))
+            DetailRow("Link", entity.url)
+            DetailRow("Saved to", entity.filePath)
+            DetailRow(
+                "Size",
+                if (hasTotal) {
+                    "${Format.bytes(entity.downloadedBytes)} of ${Format.bytes(entity.totalBytes)}"
+                } else {
+                    Format.bytes(entity.downloadedBytes)
+                },
+            )
+            if (entity.mimeType != null) DetailRow("Type", entity.mimeType)
+            DetailRow("Conflict policy", entity.conflictPolicy.name.lowercase(Locale.ROOT))
+            if (entity.etag != null) DetailRow("ETag", entity.etag)
+            if (entity.lastModified != null) DetailRow("Last modified", entity.lastModified)
+            DetailRow("Created", dateFormat.format(Date(entity.createdAt)))
+            DetailRow("Updated", dateFormat.format(Date(entity.updatedAt)))
+            if (entity.errorMessage != null) DetailRow("Error", entity.errorMessage)
+
+            Spacer(Modifier.height(12.dp))
+            HorizontalDivider()
+            Spacer(Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(
+                    onClick = {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        clipboard?.setPrimaryClip(ClipData.newPlainText("Download link", entity.url))
+                        Toast.makeText(context, "Link copied", Toast.LENGTH_SHORT).show()
+                    },
+                ) {
+                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Copy link")
+                }
+                if (exists) {
+                    TextButton(
+                        onClick = {
+                            if (entity.status == DownloadStatus.FINISHED) onOpen()
+                            else shareDownloadedFile(context, entity)
+                        },
+                    ) {
+                        Icon(
+                            imageVector = if (entity.status == DownloadStatus.FINISHED) {
+                                Icons.Rounded.OpenInNew
+                            } else {
+                                Icons.Rounded.Share
+                            },
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (entity.status == DownloadStatus.FINISHED) "Open" else "Share")
+                    }
+                }
+            }
+            TextButton(onClick = onDelete) {
+                Icon(
+                    imageVector = Icons.Rounded.Delete,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text("Delete download", color = MaterialTheme.colorScheme.error)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailRow(label: String, value: String) {
+    Column(modifier = Modifier.padding(vertical = 5.dp)) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 4,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
 
 private fun statusLine(entity: DownloadEntity): String = when (entity.status) {
@@ -562,5 +792,34 @@ private fun openDownloadedFile(context: Context, entity: DownloadEntity) {
         context.startActivity(Intent.createChooser(intent, "Open with"))
     }.onFailure {
         Toast.makeText(context, "No app can open this file", Toast.LENGTH_SHORT).show()
+    }
+}
+
+private fun shareDownloadedFile(context: Context, entity: DownloadEntity) {
+    val file = File(entity.filePath)
+    if (!file.exists()) {
+        Toast.makeText(context, "File not found", Toast.LENGTH_SHORT).show()
+        return
+    }
+    val uri = runCatching {
+        FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+    }.getOrNull()
+    if (uri == null) {
+        Toast.makeText(context, "Unable to share file", Toast.LENGTH_SHORT).show()
+        return
+    }
+    val mimeType = entity.mimeType?.takeIf { it.isNotBlank() }
+        ?: context.contentResolver.getType(uri)
+        ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase(Locale.ROOT))
+        ?: "*/*"
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = mimeType
+        putExtra(Intent.EXTRA_STREAM, uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    runCatching {
+        context.startActivity(Intent.createChooser(intent, "Share file"))
+    }.onFailure {
+        Toast.makeText(context, "No app can share this file", Toast.LENGTH_SHORT).show()
     }
 }
