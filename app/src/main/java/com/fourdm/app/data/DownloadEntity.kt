@@ -37,6 +37,16 @@ data class DownloadEntity(
     val mimeType: String? = null,
     @ColumnInfo(defaultValue = "RENAME")
     val conflictPolicy: ConflictPolicy = ConflictPolicy.RENAME,
+    @ColumnInfo(defaultValue = "0")
+    val wifiOnly: Boolean = false,
+    @ColumnInfo(defaultValue = "1")
+    val retryEnabled: Boolean = true,
+    @ColumnInfo(defaultValue = "0")
+    val useProxy: Boolean = false,
+    @ColumnInfo(defaultValue = "0")
+    val maxParts: Int = 0,
+    @ColumnInfo(defaultValue = "0")
+    val speedLimitBytesPerSec: Long = 0L,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
 )

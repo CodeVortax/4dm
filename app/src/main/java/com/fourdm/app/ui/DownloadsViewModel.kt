@@ -40,6 +40,12 @@ data class NewDownloadRequest(
     val userAgent: String? = null,
     val referer: String? = null,
     val conflictPolicy: ConflictPolicy = ConflictPolicy.RENAME,
+    val wifiOnly: Boolean = false,
+    val retryEnabled: Boolean = true,
+    val useProxy: Boolean = false,
+    val maxParts: Int = 0,
+    val speedLimitBytesPerSec: Long = 0L,
+    val destinationDirectory: File? = null,
 )
 
 data class BrowserDownloadRequest(
@@ -154,6 +160,10 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
         )
     }
 
+    fun addDownload(request: NewDownloadRequest, startImmediately: Boolean) {
+        enqueue(request, startImmediately)
+    }
+
     fun addBrowserDownload(request: BrowserDownloadRequest) {
         val trimmed = request.url.trim()
         if (!isValidHttpUrl(trimmed)) return
@@ -172,12 +182,15 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
         )
     }
 
-    private fun enqueue(request: NewDownloadRequest) {
+    private fun enqueue(request: NewDownloadRequest, startImmediately: Boolean = true) {
         val trimmed = request.url.trim()
         if (!isValidHttpUrl(trimmed)) return
 
         viewModelScope.launch(Dispatchers.IO) {
-            val dir = StorageAccess.downloadDirectory(app)
+            val requestedDir = request.destinationDirectory
+            val dir = requestedDir
+                ?.takeIf { it.exists() || runCatching { it.mkdirs() }.getOrDefault(false) }
+                ?: StorageAccess.downloadDirectory(app)
             runCatching { dir.mkdirs() }
             val baseName = DownloadEngine.sanitizeFileName(
                 request.suggestedFileName?.takeIf { it.isNotBlank() }
@@ -199,11 +212,17 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
                     userAgent = request.userAgent,
                     referer = request.referer,
                     conflictPolicy = request.conflictPolicy,
+                    wifiOnly = request.wifiOnly,
+                    retryEnabled = request.retryEnabled,
+                    useProxy = request.useProxy,
+                    maxParts = request.maxParts,
+                    speedLimitBytesPerSec = request.speedLimitBytesPerSec,
+                    status = if (startImmediately) DownloadStatus.QUEUED else DownloadStatus.PAUSED,
                     createdAt = now,
                     updatedAt = now,
                 ),
             )
-            if (id > 0L) {
+            if (id > 0L && startImmediately) {
                 DownloadService.start(app)
             }
         }

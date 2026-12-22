@@ -231,13 +231,18 @@ fun FourDmRoot(viewModel: DownloadsViewModel) {
     }
 
     if (showAddSheet) {
-        AddDownloadSheet(
+        AddDownloadDialog(
             hasStorageAccess = hasStorageAccess,
             initialConflictPolicy = conflictPolicy,
             onRequestStorageAccess = { requestStorageAccess() },
+            onOpenLink = { url ->
+                screen = HomeScreen.BROWSER
+                val tab = browser.activeTab
+                if (tab != null) tab.loadUrl(url) else browser.newTab(url)
+            },
             onDismiss = { showAddSheet = false },
-            onAdd = { url, policy ->
-                viewModel.addDownload(url, policy)
+            onAdd = { request, startImmediately ->
+                viewModel.addDownload(request, startImmediately)
                 showAddSheet = false
             },
         )
