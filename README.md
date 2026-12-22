@@ -14,7 +14,8 @@ Installable beta APKs are published under [Releases](https://github.com/CodeVort
 
 - [x] Browser-first home screen with multi-tab browsing, a tab switcher, per-tab back/forward state and desktop mode
 - [x] Configurable toolbar shortcut: tabs, bookmark star, menu or downloads
-- [x] Bookmarks, saved pages and a browser menu for downloads and settings
+- [x] Bookmarks, persistent history, saved pages and a browser menu for downloads and settings
+- [x] Open links shared from other apps or launched with a web link intent in the built-in browser
 - [x] Save the current page as a single-file **MHTML** archive in the app; open, share or delete saved pages
 - [x] Grabber: capture links, images and media from the current page, filter and batch-download selections
 - [x] Long-press links and images in the browser to download, open or copy them

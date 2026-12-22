@@ -67,6 +67,8 @@ Live checklist for the current milestone (v0.1.0-beta.3 beta).
 - [x] Multi-tab browser with tab switcher, per-tab state and desktop mode
 - [x] Configurable toolbar quick action (tabs / bookmark / menu / downloads)
 - [x] Bookmarks stored locally and managed from the browser
+- [x] Persistent browser history with open/delete/clear
+- [x] Share-sheet and VIEW link intake into the browser
 - [x] Save page as MHTML in app storage; saved-pages library with open/share/delete
 - [x] Grabber for links, images and media with filters, search and batch download
 - [x] Animated address bar, progress, error banner and screen transitions
@@ -78,12 +80,10 @@ Live checklist for the current milestone (v0.1.0-beta.3 beta).
 - [x] Version bumped to `0.1.0-beta.3` (versionCode 3)
 
 ## Next
-- [ ] Persistent browser history
 - [ ] Media sniffer + captured links sheet
 - [ ] Speed limiter (global + per download)
 - [ ] SHA-256 + MD5 checksums
 - [ ] SAF folder picker
-- [ ] Share-sheet / VIEW intent capture
 - [ ] Wi-Fi only mode
 - [ ] Unit tests (engine helpers, filename, formatters, update version comparison)
 - [ ] Snackbar/undo for delete

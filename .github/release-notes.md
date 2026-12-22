@@ -6,7 +6,8 @@ What's new in beta 3:
 - Browser-first layout: the bottom navigation panel is gone; Downloads and Settings live in the browser menu
 - Multi-tab browsing with a tab switcher, per-tab back/forward state and desktop mode
 - Configurable toolbar shortcut: open tabs, bookmark star, menu or downloads
-- Bookmarks plus a saved-pages library
+- Bookmarks, persistent history and a saved-pages library
+- Links shared from other apps or opened through a web link intent now open in the built-in browser
 - Save the current page as a single-file MHTML archive in the app; open, share or delete saved pages later
 - Grabber: capture links, images and media from the page, filter/search them and download a batch
 - Long-press link actions now include Download, Open and Copy

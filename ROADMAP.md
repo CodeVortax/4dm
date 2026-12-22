@@ -29,13 +29,13 @@ We build in small, shippable phases. Each phase should end with a working APK bu
 - [x] Save page as MHTML in the app + saved pages library
 - [x] Browser Grabber for links/images/media with filters and batch download
 - [x] Multi-part parallel downloads (up to 8 parts, Range probe, persisted part table, resume)
-- [ ] Persistent browser history
+- [x] Persistent browser history
 - [ ] Browser media sniffer + captured links sheet
 - [ ] Speed limiter (global + per download)
 - [ ] Skip / ask conflict option in addition to rename/overwrite
 - [ ] MD5 + SHA-256 checksum verification
 - [ ] Wi-Fi only + metered-network awareness
-- [ ] Share-sheet intent intake (`ACTION_SEND` / `VIEW` http/https)
+- [x] Share-sheet intent intake (`ACTION_SEND` / `VIEW` http/https)
 - [ ] SAF folder picker for destination
 - [x] Download search + details sheet (link, path, headers, policy, timestamps)
 - [ ] Download speed graph and error log in details
