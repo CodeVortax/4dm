@@ -159,9 +159,9 @@ fun FourDmRoot(viewModel: DownloadsViewModel) {
         screen = HomeScreen.BROWSER
     }
 
+    val lightBackground = MaterialTheme.colorScheme.background.luminance() > 0.5f
     SideEffect {
         val window = activity?.window ?: return@SideEffect
-        val lightBackground = MaterialTheme.colorScheme.background.luminance() > 0.5f
         WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars =
             screen == HomeScreen.BROWSER && lightBackground
     }
