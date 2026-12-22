@@ -22,9 +22,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -45,8 +43,10 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -54,6 +54,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.core.view.WindowCompat
 import com.fourdm.app.BuildConfig
 import com.fourdm.app.storage.StorageAccess
+import com.fourdm.app.ui.theme.FourDmPalette
 
 private enum class HomeScreen {
     BROWSER,
@@ -244,19 +245,28 @@ fun FourDmRoot(viewModel: DownloadsViewModel) {
         val apkUrl = availableUpdate.apkUrl
         AlertDialog(
             onDismissRequest = viewModel::dismissUpdateState,
-            icon = { Icon(Icons.Rounded.SystemUpdate, contentDescription = null) },
-            title = { Text("Update available") },
+            modifier = Modifier.width(310.dp),
+            title = {
+                Text(
+                    text = "Update available",
+                    color = FourDmPalette.TextPrimary,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            },
             text = {
                 Column {
                     Text(
                         text = "4DM ${availableUpdate.version} is available. You're running ${BuildConfig.VERSION_NAME}.",
+                        color = FourDmPalette.TextSecondary,
+                        fontSize = 16.sp,
                     )
                     if (availableUpdate.notes.isNotBlank()) {
                         Spacer(Modifier.height(10.dp))
                         Text(
                             text = availableUpdate.notes.trim(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = FourDmPalette.TextSecondary,
+                            fontSize = 14.sp,
                             maxLines = 10,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -275,7 +285,7 @@ fun FourDmRoot(viewModel: DownloadsViewModel) {
                             ).show()
                         },
                     ) {
-                        Text("Download APK")
+                        Text("Download APK", color = FourDmPalette.PurpleAction)
                     }
                 }
             },
@@ -293,11 +303,11 @@ fun FourDmRoot(viewModel: DownloadsViewModel) {
                                 }
                             },
                         ) {
-                            Text("Release page")
+                            Text("Release page", color = FourDmPalette.PurpleAction)
                         }
                     }
                     TextButton(onClick = viewModel::dismissUpdateState) {
-                        Text("Later")
+                        Text("Later", color = FourDmPalette.PurpleAction)
                     }
                 }
             },

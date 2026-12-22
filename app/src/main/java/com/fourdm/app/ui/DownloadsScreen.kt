@@ -951,7 +951,7 @@ private fun DetailLine(label: String, value: String) {
         Text(
             text = value,
             color = FourDmPalette.TextSecondary,
-            fontSize = 14.sp,
+            fontSize = 16.sp,
             maxLines = 4,
             overflow = TextOverflow.Ellipsis,
         )
