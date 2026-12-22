@@ -595,7 +595,7 @@ private fun DownloadRow(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(64.dp)
+            .heightIn(min = 70.dp)
             .background(rowBackground),
     ) {
         if (!finished && fraction > 0f) {
@@ -613,22 +613,23 @@ private fun DownloadRow(
                     onClick = { if (finished) onOpen() else onDetails() },
                     onLongClick = onDetails,
                 )
-                .padding(start = 12.dp, end = 4.dp),
+                .padding(horizontal = 6.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Spacer(Modifier.width(6.dp))
             Icon(
                 imageVector = fileIconFor(entity.fileName),
                 contentDescription = null,
                 tint = FourDmPalette.Icon,
                 modifier = Modifier.size(24.dp),
             )
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = entity.fileName,
                         color = FourDmPalette.TextPrimary,
-                        fontSize = 15.sp,
+                        fontSize = 14.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
@@ -636,16 +637,16 @@ private fun DownloadRow(
                     Text(
                         text = " (Resume: ${if (resumeYes) "Yes" else "N/A"})",
                         color = if (resumeYes) FourDmPalette.ResumeYes else FourDmPalette.TextPrimary,
-                        fontSize = 15.sp,
+                        fontSize = 14.sp,
                         maxLines = 1,
                     )
                 }
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = rowLeft(entity),
                         color = FourDmPalette.TextSecondary,
-                        fontSize = 12.sp,
+                        fontSize = 11.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -653,7 +654,7 @@ private fun DownloadRow(
                     Text(
                         text = rowMiddle(entity),
                         color = FourDmPalette.TextSecondary,
-                        fontSize = 12.sp,
+                        fontSize = 11.sp,
                         maxLines = 1,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.weight(1f),
@@ -661,15 +662,19 @@ private fun DownloadRow(
                     Text(
                         text = rowRight(entity),
                         color = FourDmPalette.TextSecondary,
-                        fontSize = 12.sp,
+                        fontSize = 11.sp,
                         maxLines = 1,
                         textAlign = TextAlign.End,
                         modifier = Modifier.weight(1f),
                     )
                 }
             }
-            Spacer(Modifier.width(4.dp))
-            Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier
+                    .heightIn(min = 60.dp)
+                    .padding(horizontal = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
                 when (status) {
                     DownloadStatus.PAUSED -> CircleRowAction(
                         icon = Icons.Rounded.PlayArrow,

@@ -9,6 +9,7 @@ import android.webkit.CookieManager
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateEnterExit
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -454,10 +455,17 @@ fun BrowserScreen(
             }
         }
 
-        if (showTabs) {
-            TabsSheet(
+        AnimatedVisibility(
+            visible = showTabs,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            TabsDrawer(
                 tabs = controller.tabs,
                 activeTabId = controller.activeTabId,
+                canGoBack = activeTab.canGoBack,
+                canGoForward = activeTab.canGoForward,
                 onSelect = {
                     controller.selectTab(it)
                     showTabs = false
@@ -467,7 +475,17 @@ fun BrowserScreen(
                     controller.newTab()
                     showTabs = false
                 },
+                onBack = { activeTab.goBack() },
+                onForward = { activeTab.goForward() },
+                onHome = {
+                    activeTab.goHome()
+                    showTabs = false
+                },
                 onDismiss = { showTabs = false },
+                drawerModifier = Modifier.animateEnterExit(
+                    enter = slideInHorizontally(initialOffsetX = { -it }),
+                    exit = slideOutHorizontally(targetOffsetX = { -it }),
+                ),
             )
         }
 
