@@ -91,6 +91,20 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
     private val _updateState = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val updateState: StateFlow<UpdateState> = _updateState.asStateFlow()
 
+    private val _pendingBrowserUrl = MutableStateFlow<String?>(null)
+    val pendingBrowserUrl: StateFlow<String?> = _pendingBrowserUrl.asStateFlow()
+
+    fun openInBrowser(url: String) {
+        val trimmed = url.trim()
+        if (trimmed.startsWith("http://", true) || trimmed.startsWith("https://", true)) {
+            _pendingBrowserUrl.value = trimmed
+        }
+    }
+
+    fun consumePendingBrowserUrl() {
+        _pendingBrowserUrl.value = null
+    }
+
     fun setFilter(filter: DownloadFilter) {
         _filter.value = filter
     }

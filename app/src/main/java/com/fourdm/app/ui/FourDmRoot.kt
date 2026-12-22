@@ -42,6 +42,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -81,6 +82,7 @@ fun FourDmRoot(viewModel: DownloadsViewModel) {
     val quickAction by viewModel.browserQuickAction.collectAsStateWithLifecycle()
     val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
+    val pendingBrowserUrl by viewModel.pendingBrowserUrl.collectAsStateWithLifecycle()
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
 
     val browser = remember(context) {
@@ -88,6 +90,14 @@ fun FourDmRoot(viewModel: DownloadsViewModel) {
     }
     DisposableEffect(browser) {
         onDispose { browser.destroy() }
+    }
+
+    LaunchedEffect(pendingBrowserUrl) {
+        val target = pendingBrowserUrl ?: return@LaunchedEffect
+        screen = HomeScreen.BROWSER
+        val tab = browser.activeTab
+        if (tab != null) tab.loadUrl(target) else browser.newTab(target)
+        viewModel.consumePendingBrowserUrl()
     }
 
     var hasStorageAccess by remember { mutableStateOf(StorageAccess.hasDownloadAccess(context)) }

@@ -68,6 +68,7 @@ class BrowserTab(
         )
         defaultUserAgent = view.settings.userAgentString ?: DESKTOP_USER_AGENT
         configure(view)
+        view.loadUrl(initialUrl)
     }
 
     private fun configure(view: WebView) {

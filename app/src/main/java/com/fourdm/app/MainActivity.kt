@@ -1,6 +1,7 @@
 package com.fourdm.app
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -34,7 +35,31 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        handleIncomingIntent(intent)
         requestNotificationPermissionIfNeeded()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingIntent(intent)
+    }
+
+    private fun handleIncomingIntent(intent: Intent?) {
+        val url = when (intent?.action) {
+            Intent.ACTION_VIEW -> intent.dataString
+            Intent.ACTION_SEND -> extractUrl(intent.getStringExtra(Intent.EXTRA_TEXT))
+            else -> null
+        }?.trim()?.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }
+        if (!url.isNullOrBlank()) {
+            viewModel.openInBrowser(url)
+        }
+    }
+
+    private fun extractUrl(text: String?): String? {
+        if (text.isNullOrBlank()) return null
+        val match = Regex("https?://\\S+", RegexOption.IGNORE_CASE).find(text) ?: return null
+        return match.value.trimEnd('.', ',', ';', ')', ']', '}', '"', '\'')
     }
 
     private fun requestNotificationPermissionIfNeeded() {
