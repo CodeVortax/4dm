@@ -18,28 +18,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -48,7 +36,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -68,7 +55,6 @@ private enum class HomeScreen {
     SETTINGS,
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FourDmRoot(viewModel: DownloadsViewModel) {
     var screen by rememberSaveable { mutableStateOf(HomeScreen.BROWSER) }
@@ -148,144 +134,78 @@ fun FourDmRoot(viewModel: DownloadsViewModel) {
         screen = HomeScreen.BROWSER
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.surface,
-        topBar = {
-            if (screen != HomeScreen.BROWSER) {
-                TopAppBar(
-                    title = {
-                        if (screen == HomeScreen.DOWNLOADS) {
-                            Column {
-                                Text(
-                                    text = "Downloads",
-                                    style = MaterialTheme.typography.titleLarge,
-                                )
-                                val count = downloads.size
-                                Text(
-                                    text = if (count == 1) "1 download" else "$count downloads",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        } else {
-                            Text(
-                                text = "Settings",
-                                style = MaterialTheme.typography.titleLarge,
-                            )
-                        }
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = { screen = HomeScreen.BROWSER }) {
-                            Icon(Icons.Rounded.ArrowBack, contentDescription = "Back to browser")
-                        }
-                    },
-                    actions = {
-                        if (screen == HomeScreen.DOWNLOADS) {
-                            IconButton(onClick = { screen = HomeScreen.SETTINGS }) {
-                                Icon(Icons.Rounded.Settings, contentDescription = "Settings")
-                            }
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        titleContentColor = MaterialTheme.colorScheme.onSurface,
-                    ),
-                )
-            }
-        },
-        floatingActionButton = {
-            if (screen == HomeScreen.DOWNLOADS) {
-                FloatingActionButton(
-                    onClick = { showAddSheet = true },
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = "Add download")
-                }
-            }
-        },
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-        ) {
-            BrowserScreen(
-                controller = browser,
-                visible = screen == HomeScreen.BROWSER,
-                quickAction = quickAction,
-                bookmarks = bookmarks,
-                history = history,
-                onToggleBookmark = viewModel::toggleBookmark,
-                onRecordVisit = viewModel::recordVisit,
-                onRemoveHistory = viewModel::removeHistory,
-                onClearHistory = viewModel::clearHistory,
-                onQuickActionChange = viewModel::setBrowserQuickAction,
-                onDownloadRequested = viewModel::addBrowserDownload,
-                onOpenDownloads = { screen = HomeScreen.DOWNLOADS },
-                onOpenSettings = { screen = HomeScreen.SETTINGS },
-                modifier = Modifier.fillMaxSize(),
-            )
+    Box(modifier = Modifier.fillMaxSize()) {
+        BrowserScreen(
+            controller = browser,
+            visible = screen == HomeScreen.BROWSER,
+            quickAction = quickAction,
+            bookmarks = bookmarks,
+            history = history,
+            onToggleBookmark = viewModel::toggleBookmark,
+            onRecordVisit = viewModel::recordVisit,
+            onRemoveHistory = viewModel::removeHistory,
+            onClearHistory = viewModel::clearHistory,
+            onQuickActionChange = viewModel::setBrowserQuickAction,
+            onDownloadRequested = viewModel::addBrowserDownload,
+            onOpenDownloads = { screen = HomeScreen.DOWNLOADS },
+            onOpenSettings = { screen = HomeScreen.SETTINGS },
+            modifier = Modifier.fillMaxSize(),
+        )
 
-            AnimatedContent(
-                targetState = screen,
-                transitionSpec = {
-                    (fadeIn() + slideInHorizontally(initialOffsetX = { it / 10 })) togetherWith
-                        (fadeOut() + slideOutHorizontally(targetOffsetX = { it / 10 }))
-                },
-                label = "homeScreen",
-            ) { target ->
-                if (target != HomeScreen.BROWSER) {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .pointerInput(Unit) {
-                                awaitPointerEventScope {
-                                    while (true) {
-                                        awaitPointerEvent(PointerEventPass.Initial).changes.forEach {
-                                            it.consume()
-                                        }
+        AnimatedContent(
+            targetState = screen,
+            transitionSpec = {
+                (fadeIn() + slideInHorizontally(initialOffsetX = { it / 10 })) togetherWith
+                    (fadeOut() + slideOutHorizontally(targetOffsetX = { it / 10 }))
+            },
+            label = "homeScreen",
+        ) { target ->
+            if (target != HomeScreen.BROWSER) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    awaitPointerEvent(PointerEventPass.Initial).changes.forEach {
+                                        it.consume()
                                     }
                                 }
-                            },
-                        color = MaterialTheme.colorScheme.surface,
-                    ) {
-                        when (target) {
-                            HomeScreen.DOWNLOADS -> Column(modifier = Modifier.fillMaxSize()) {
-                                if (!hasStorageAccess) {
-                                    StorageAccessBanner(onAllow = { requestStorageAccess() })
-                                }
-                                DownloadsScreen(
-                                    downloads = downloads,
-                                    filter = filter,
-                                    onFilterChange = viewModel::setFilter,
-                                    onPause = viewModel::pause,
-                                    onResume = viewModel::resume,
-                                    onRetry = viewModel::retry,
-                                    onDelete = viewModel::delete,
-                                    onAddClick = { showAddSheet = true },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .weight(1f),
-                                )
                             }
+                        },
+                    color = MaterialTheme.colorScheme.surface,
+                ) {
+                    when (target) {
+                        HomeScreen.DOWNLOADS -> DownloadsScreen(
+                            downloads = downloads,
+                            filter = filter,
+                            onFilterChange = viewModel::setFilter,
+                            onPause = viewModel::pause,
+                            onResume = viewModel::resume,
+                            onRetry = viewModel::retry,
+                            onDelete = viewModel::delete,
+                            onAddClick = { showAddSheet = true },
+                            onOpenBrowser = { screen = HomeScreen.BROWSER },
+                            onOpenSettings = { screen = HomeScreen.SETTINGS },
+                            modifier = Modifier.fillMaxSize(),
+                        )
 
-                            HomeScreen.SETTINGS -> SettingsScreen(
-                                themeMode = themeMode,
-                                onThemeChange = viewModel::setThemeMode,
-                                conflictPolicy = conflictPolicy,
-                                onConflictPolicyChange = viewModel::setConflictPolicy,
-                                quickAction = quickAction,
-                                onQuickActionChange = viewModel::setBrowserQuickAction,
-                                hasStorageAccess = hasStorageAccess,
-                                onRequestStorageAccess = { requestStorageAccess() },
-                                updateState = updateState,
-                                onCheckForUpdates = viewModel::checkForUpdates,
-                                modifier = Modifier.fillMaxSize(),
-                            )
+                        HomeScreen.SETTINGS -> SettingsScreen(
+                            themeMode = themeMode,
+                            onThemeChange = viewModel::setThemeMode,
+                            conflictPolicy = conflictPolicy,
+                            onConflictPolicyChange = viewModel::setConflictPolicy,
+                            quickAction = quickAction,
+                            onQuickActionChange = viewModel::setBrowserQuickAction,
+                            hasStorageAccess = hasStorageAccess,
+                            onRequestStorageAccess = { requestStorageAccess() },
+                            updateState = updateState,
+                            onCheckForUpdates = viewModel::checkForUpdates,
+                            onBack = { screen = HomeScreen.BROWSER },
+                            modifier = Modifier.fillMaxSize(),
+                        )
 
-                            HomeScreen.BROWSER -> Unit
-                        }
+                        HomeScreen.BROWSER -> Unit
                     }
                 }
             }
@@ -368,43 +288,5 @@ fun FourDmRoot(viewModel: DownloadsViewModel) {
                 }
             },
         )
-    }
-}
-
-@Composable
-private fun StorageAccessBanner(
-    onAllow: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Folder,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-            )
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Save to Downloads",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                )
-                Text(
-                    text = "Allow file access to use your public Downloads folder.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                )
-            }
-            TextButton(onClick = onAllow) {
-                Text("Allow")
-            }
-        }
     }
 }

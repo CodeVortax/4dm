@@ -6,28 +6,40 @@ import android.content.Context
 import android.content.Intent
 import android.webkit.MimeTypeMap
 import android.widget.Toast
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Android
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
@@ -37,36 +49,32 @@ import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.InsertDriveFile
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,20 +82,39 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.core.content.FileProvider
 import com.fourdm.app.data.DownloadEntity
 import com.fourdm.app.data.DownloadStatus
 import com.fourdm.app.download.Format
+import com.fourdm.app.ui.theme.FourDmPalette
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
+
+private enum class DownloadSort(val label: String) {
+    NEWEST("Newest first"),
+    OLDEST("Oldest first"),
+    NAME("File name"),
+    SIZE("Largest first"),
+    PROGRESS("Most complete"),
+}
 
 @Composable
 fun DownloadsScreen(
@@ -99,112 +126,645 @@ fun DownloadsScreen(
     onRetry: (Long) -> Unit,
     onDelete: (Long) -> Unit,
     onAddClick: () -> Unit,
+    onOpenBrowser: () -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val searchFocus = remember { FocusRequester() }
+
     var query by remember { mutableStateOf("") }
+    var searchActive by remember { mutableStateOf(false) }
+    var sort by remember { mutableStateOf(DownloadSort.NEWEST) }
+    var appMenu by remember { mutableStateOf(false) }
+    var sortMenu by remember { mutableStateOf(false) }
+    var overflowMenu by remember { mutableStateOf(false) }
+    var aboutDialog by remember { mutableStateOf(false) }
+    var detailsTarget by remember { mutableStateOf<DownloadEntity?>(null) }
+    var deleteTarget by remember { mutableStateOf<DownloadEntity?>(null) }
+
+    LaunchedEffect(searchActive) {
+        if (searchActive) searchFocus.requestFocus() else focusManager.clearFocus()
+    }
 
     val counts = remember(downloads) {
         mapOf(
             DownloadFilter.ALL to downloads.size,
             DownloadFilter.ACTIVE to downloads.count {
-                it.status == DownloadStatus.DOWNLOADING || it.status == DownloadStatus.QUEUED
+                it.status == DownloadStatus.DOWNLOADING ||
+                    it.status == DownloadStatus.QUEUED ||
+                    it.status == DownloadStatus.PAUSED
             },
             DownloadFilter.FINISHED to downloads.count { it.status == DownloadStatus.FINISHED },
             DownloadFilter.FAILED to downloads.count { it.status == DownloadStatus.FAILED },
         )
     }
 
-    val filtered = remember(downloads, filter, query) {
+    val filtered = remember(downloads, filter, query, sort) {
         val base = when (filter) {
             DownloadFilter.ALL -> downloads
             DownloadFilter.ACTIVE -> downloads.filter {
-                it.status == DownloadStatus.DOWNLOADING || it.status == DownloadStatus.QUEUED
+                it.status == DownloadStatus.DOWNLOADING ||
+                    it.status == DownloadStatus.QUEUED ||
+                    it.status == DownloadStatus.PAUSED
             }
             DownloadFilter.FINISHED -> downloads.filter { it.status == DownloadStatus.FINISHED }
             DownloadFilter.FAILED -> downloads.filter { it.status == DownloadStatus.FAILED }
         }
         val needle = query.trim()
-        if (needle.isEmpty()) {
+        val searched = if (needle.isEmpty()) {
             base
         } else {
-            base.filter { entity ->
-                entity.fileName.contains(needle, ignoreCase = true) ||
-                    entity.url.contains(needle, ignoreCase = true) ||
-                    entity.mimeType?.contains(needle, ignoreCase = true) == true
+            base.filter {
+                it.fileName.contains(needle, true) ||
+                    it.url.contains(needle, true) ||
+                    it.mimeType?.contains(needle, true) == true
+            }
+        }
+        when (sort) {
+            DownloadSort.NEWEST -> searched.sortedByDescending { it.createdAt }
+            DownloadSort.OLDEST -> searched.sortedBy { it.createdAt }
+            DownloadSort.NAME -> searched.sortedBy { it.fileName.lowercase(Locale.ROOT) }
+            DownloadSort.SIZE -> searched.sortedByDescending { it.totalBytes }
+            DownloadSort.PROGRESS -> searched.sortedByDescending {
+                if (it.totalBytes > 0L) it.downloadedBytes.toDouble() / it.totalBytes else 0.0
             }
         }
     }
 
-    Column(modifier = modifier) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            DownloadFilter.entries.forEach { item ->
-                val label = when (item) {
-                    DownloadFilter.ALL -> "All"
-                    DownloadFilter.ACTIVE -> "Active"
-                    DownloadFilter.FINISHED -> "Finished"
-                    DownloadFilter.FAILED -> "Failed"
+    val hasActive = downloads.any {
+        it.status == DownloadStatus.DOWNLOADING || it.status == DownloadStatus.QUEUED
+    }
+    val hasResumable = downloads.any {
+        it.status == DownloadStatus.PAUSED || it.status == DownloadStatus.FAILED
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(FourDmPalette.Page)
+            .navigationBarsPadding(),
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Surface(color = FourDmPalette.Purple) {
+                Column(Modifier.statusBarsPadding()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(56.dp)
+                            .padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box {
+                            TopBarIcon(Icons.Rounded.Menu, "Open app menu") { appMenu = true }
+                            DropdownMenu(expanded = appMenu, onDismissRequest = { appMenu = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("Browser") },
+                                    onClick = {
+                                        appMenu = false
+                                        onOpenBrowser()
+                                    },
+                                    leadingIcon = { Icon(Icons.Rounded.Public, contentDescription = null) },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Settings") },
+                                    onClick = {
+                                        appMenu = false
+                                        onOpenSettings()
+                                    },
+                                    leadingIcon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("About 4DM") },
+                                    onClick = {
+                                        appMenu = false
+                                        aboutDialog = true
+                                    },
+                                    leadingIcon = { Icon(Icons.Rounded.Info, contentDescription = null) },
+                                )
+                            }
+                        }
+
+                        if (searchActive) {
+                            BasicTextField(
+                                value = query,
+                                onValueChange = { query = it },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(horizontal = 8.dp)
+                                    .focusRequester(searchFocus),
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                    color = FourDmPalette.White,
+                                    fontSize = 16.sp,
+                                ),
+                                cursorBrush = SolidColor(FourDmPalette.White),
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Text,
+                                    imeAction = ImeAction.Search,
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onSearch = { focusManager.clearFocus() },
+                                ),
+                                decorationBox = { inner ->
+                                    if (query.isEmpty()) {
+                                        Text(
+                                            text = "Search downloads",
+                                            color = FourDmPalette.UnselectedTab,
+                                            fontSize = 16.sp,
+                                        )
+                                    }
+                                    inner()
+                                },
+                            )
+                            TopBarIcon(Icons.Rounded.Close, "Close search") {
+                                searchActive = false
+                                query = ""
+                            }
+                        } else {
+                            Text(
+                                text = "4DM",
+                                color = FourDmPalette.White,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(start = 4.dp),
+                                maxLines = 1,
+                            )
+                            TopBarIcon(Icons.Rounded.Search, "Search downloads") {
+                                searchActive = true
+                            }
+                            Box {
+                                TopBarIcon(Icons.Rounded.Sort, "Sort downloads") { sortMenu = true }
+                                DropdownMenu(
+                                    expanded = sortMenu,
+                                    onDismissRequest = { sortMenu = false },
+                                ) {
+                                    DownloadSort.entries.forEach { option ->
+                                        DropdownMenuItem(
+                                            text = { Text(option.label) },
+                                            onClick = {
+                                                sort = option
+                                                sortMenu = false
+                                            },
+                                            leadingIcon = {
+                                                if (sort == option) {
+                                                    Icon(Icons.Rounded.Check, contentDescription = null)
+                                                } else {
+                                                    Spacer(Modifier.size(24.dp))
+                                                }
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                            TopBarIcon(Icons.Rounded.Public, "Open browser") { onOpenBrowser() }
+                            Box {
+                                TopBarIcon(Icons.Rounded.MoreVert, "More download actions") {
+                                    overflowMenu = true
+                                }
+                                DropdownMenu(
+                                    expanded = overflowMenu,
+                                    onDismissRequest = { overflowMenu = false },
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text("Add download") },
+                                        onClick = {
+                                            overflowMenu = false
+                                            onAddClick()
+                                        },
+                                        leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Pause all") },
+                                        enabled = hasActive,
+                                        onClick = {
+                                            overflowMenu = false
+                                            downloads.filter {
+                                                it.status == DownloadStatus.DOWNLOADING ||
+                                                    it.status == DownloadStatus.QUEUED
+                                            }.forEach { onPause(it.id) }
+                                        },
+                                        leadingIcon = { Icon(Icons.Rounded.Pause, contentDescription = null) },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Resume all") },
+                                        enabled = hasResumable,
+                                        onClick = {
+                                            overflowMenu = false
+                                            downloads.filter {
+                                                it.status == DownloadStatus.PAUSED ||
+                                                    it.status == DownloadStatus.FAILED
+                                            }.forEach { onResume(it.id) }
+                                        },
+                                        leadingIcon = { Icon(Icons.Rounded.PlayArrow, contentDescription = null) },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Settings") },
+                                        onClick = {
+                                            overflowMenu = false
+                                            onOpenSettings()
+                                        },
+                                        leadingIcon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
-                val count = counts[item] ?: 0
-                FilterChip(
-                    selected = filter == item,
-                    onClick = { onFilterChange(item) },
-                    label = { Text(if (count > 0) "$label · $count" else label) },
+            }
+
+            DownloadTabRow(
+                filter = filter,
+                counts = counts,
+                onFilterChange = onFilterChange,
+            )
+
+            if (filtered.isEmpty()) {
+                EmptyDownloads(
+                    filter = filter,
+                    hasDownloads = downloads.isNotEmpty(),
+                    isSearching = query.isNotBlank(),
+                    onAddClick = onAddClick,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
                 )
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .background(FourDmPalette.Page),
+                ) {
+                    itemsIndexed(filtered, key = { _, item -> item.id }) { index, entity ->
+                        DownloadRow(
+                            entity = entity,
+                            onPause = { onPause(entity.id) },
+                            onResume = { onResume(entity.id) },
+                            onRetry = { onRetry(entity.id) },
+                            onOpen = { openDownloadedFile(context, entity) },
+                            onDetails = { detailsTarget = entity },
+                            onDeleteRequest = { deleteTarget = entity },
+                        )
+                        if (index < filtered.lastIndex) {
+                            HorizontalDivider(
+                                thickness = 1.dp,
+                                color = FourDmPalette.Divider,
+                            )
+                        }
+                    }
+                }
             }
         }
 
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
+        FloatingActionButton(
+            onClick = onAddClick,
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-            singleLine = true,
-            placeholder = { Text("Search downloads") },
-            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { query = "" }) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Clear search")
-                    }
+                .align(Alignment.BottomEnd)
+                .padding(16.dp)
+                .size(56.dp),
+            shape = CircleShape,
+            containerColor = FourDmPalette.PurpleAction,
+            contentColor = FourDmPalette.White,
+        ) {
+            Icon(Icons.Rounded.Add, contentDescription = "Add download", modifier = Modifier.size(24.dp))
+        }
+    }
+
+    if (aboutDialog) {
+        AlertDialog(
+            onDismissRequest = { aboutDialog = false },
+            title = { Text("4DM") },
+            text = {
+                Column {
+                    Text("A fast, private, open-source download manager with a built-in browser.")
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "Version ${com.fourdm.app.BuildConfig.VERSION_NAME}",
+                        color = FourDmPalette.TextSecondary,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "Licensed under GNU AGPL-3.0-only\n© 2026 MR.English2008",
+                        color = FourDmPalette.TextSecondary,
+                        fontSize = 13.sp,
+                    )
                 }
             },
-            shape = MaterialTheme.shapes.medium,
+            confirmButton = {
+                TextButton(onClick = { aboutDialog = false }) {
+                    Text("OK", color = FourDmPalette.PurpleAction)
+                }
+            },
         )
+    }
 
-        if (filtered.isEmpty()) {
-            EmptyDownloads(
-                filter = filter,
-                hasDownloads = downloads.isNotEmpty(),
-                isSearching = query.isNotBlank(),
-                onAddClick = onAddClick,
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+    detailsTarget?.let { entity ->
+        DownloadDetailsDialog(
+            entity = entity,
+            onOpen = { openDownloadedFile(context, entity) },
+            onDelete = {
+                detailsTarget = null
+                deleteTarget = entity
+            },
+            onDismiss = { detailsTarget = null },
+        )
+    }
+
+    deleteTarget?.let { entity ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text("Delete download?") },
+            text = { Text("This removes “${entity.fileName}” and its file from your device.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        deleteTarget = null
+                        onDelete(entity.id)
+                    },
+                ) {
+                    Text("Delete", color = FourDmPalette.PurpleAction)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteTarget = null }) {
+                    Text("Cancel", color = FourDmPalette.PurpleAction)
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun TopBarIcon(
+    icon: ImageVector,
+    description: String,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = description,
+            tint = FourDmPalette.White,
+            modifier = Modifier.size(24.dp),
+        )
+    }
+}
+
+@Composable
+private fun DownloadTabRow(
+    filter: DownloadFilter,
+    counts: Map<DownloadFilter, Int>,
+    onFilterChange: (DownloadFilter) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .background(FourDmPalette.Purple)
+            .horizontalScroll(rememberScrollState()),
+    ) {
+        DownloadFilter.entries.forEach { item ->
+            val selected = filter == item
+            val label = when (item) {
+                DownloadFilter.ALL -> "ALL"
+                DownloadFilter.ACTIVE -> "DOWNLOADING"
+                DownloadFilter.FINISHED -> "FINISHED"
+                DownloadFilter.FAILED -> "ERROR"
+            }
+            Box(
+                modifier = Modifier
+                    .height(48.dp)
+                    .clickable { onFilterChange(item) }
+                    .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                items(filtered, key = { it.id }) { entity ->
-                    DownloadCard(
-                        entity = entity,
-                        onPause = { onPause(entity.id) },
-                        onResume = { onResume(entity.id) },
-                        onRetry = { onRetry(entity.id) },
-                        onDelete = { onDelete(entity.id) },
-                        onOpen = { openDownloadedFile(context, entity) },
+                Text(
+                    text = "$label (${counts[item] ?: 0})",
+                    color = if (selected) FourDmPalette.White else FourDmPalette.UnselectedTab,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                )
+                if (selected) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(3.dp)
+                            .background(FourDmPalette.Yellow),
                     )
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun DownloadRow(
+    entity: DownloadEntity,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    onRetry: () -> Unit,
+    onOpen: () -> Unit,
+    onDetails: () -> Unit,
+    onDeleteRequest: () -> Unit,
+) {
+    val context = LocalContext.current
+    var finishedMenu by remember { mutableStateOf(false) }
+    val status = entity.status
+    val finished = status == DownloadStatus.FINISHED
+    val resumeYes = status == DownloadStatus.PAUSED || status == DownloadStatus.FAILED
+    val rowBackground = if (finished) FourDmPalette.CompletedRow else FourDmPalette.Page
+    val fraction = if (entity.totalBytes > 0L) {
+        (entity.downloadedBytes.toFloat() / entity.totalBytes.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(64.dp)
+            .background(rowBackground),
+    ) {
+        if (!finished && fraction > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(fraction)
+                    .background(FourDmPalette.Purple.copy(alpha = 0.06f)),
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .combinedClickable(
+                    onClick = { if (finished) onOpen() else onDetails() },
+                    onLongClick = onDetails,
+                )
+                .padding(start = 12.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = fileIconFor(entity.fileName),
+                contentDescription = null,
+                tint = FourDmPalette.Icon,
+                modifier = Modifier.size(24.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = entity.fileName,
+                        color = FourDmPalette.TextPrimary,
+                        fontSize = 15.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Text(
+                        text = " (Resume: ${if (resumeYes) "Yes" else "N/A"})",
+                        color = if (resumeYes) FourDmPalette.ResumeYes else FourDmPalette.TextPrimary,
+                        fontSize = 15.sp,
+                        maxLines = 1,
+                    )
+                }
+                Spacer(Modifier.height(2.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = rowLeft(entity),
+                        color = FourDmPalette.TextSecondary,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = rowMiddle(entity),
+                        color = FourDmPalette.TextSecondary,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = rowRight(entity),
+                        color = FourDmPalette.TextSecondary,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            Spacer(Modifier.width(4.dp))
+            Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                when (status) {
+                    DownloadStatus.PAUSED -> CircleRowAction(
+                        icon = Icons.Rounded.PlayArrow,
+                        description = "Resume",
+                        onClick = onResume,
+                    )
+                    DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED -> CircleRowAction(
+                        icon = Icons.Rounded.Pause,
+                        description = "Pause",
+                        onClick = onPause,
+                    )
+                    DownloadStatus.FAILED -> CircleRowAction(
+                        icon = Icons.Rounded.Refresh,
+                        description = "Retry",
+                        onClick = onRetry,
+                    )
+                    DownloadStatus.FINISHED -> {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .clickable { finishedMenu = true },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Rounded.MoreVert,
+                                contentDescription = "Finished download actions",
+                                tint = FourDmPalette.Icon,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = finishedMenu,
+                            onDismissRequest = { finishedMenu = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Open") },
+                                onClick = {
+                                    finishedMenu = false
+                                    onOpen()
+                                },
+                                leadingIcon = { Icon(Icons.Rounded.OpenInNew, contentDescription = null) },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Details") },
+                                onClick = {
+                                    finishedMenu = false
+                                    onDetails()
+                                },
+                                leadingIcon = { Icon(Icons.Rounded.Info, contentDescription = null) },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Share") },
+                                onClick = {
+                                    finishedMenu = false
+                                    shareDownloadedFile(context, entity)
+                                },
+                                leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Delete") },
+                                onClick = {
+                                    finishedMenu = false
+                                    onDeleteRequest()
+                                },
+                                leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CircleRowAction(
+    icon: ImageVector,
+    description: String,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .border(1.dp, FourDmPalette.Divider, CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = description,
+            tint = FourDmPalette.TextSecondary,
+            modifier = Modifier.size(20.dp),
+        )
     }
 }
 
@@ -217,32 +777,28 @@ private fun EmptyDownloads(
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier.padding(32.dp),
+        modifier = modifier
+            .background(FourDmPalette.Page)
+            .padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.primaryContainer,
-            modifier = Modifier.size(88.dp),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Rounded.Download,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(38.dp),
-                )
-            }
-        }
-        Spacer(Modifier.height(20.dp))
+        Icon(
+            imageVector = Icons.Rounded.Download,
+            contentDescription = null,
+            tint = FourDmPalette.Icon,
+            modifier = Modifier.size(44.dp),
+        )
+        Spacer(Modifier.height(16.dp))
         Text(
             text = when {
                 isSearching -> "No matches"
                 hasDownloads && filter != DownloadFilter.ALL -> "Nothing here yet"
                 else -> "No downloads yet"
             },
-            style = MaterialTheme.typography.headlineSmall,
+            color = FourDmPalette.TextPrimary,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Medium,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(8.dp))
@@ -251,461 +807,112 @@ private fun EmptyDownloads(
                 isSearching -> "Try a different file name, link or type."
                 hasDownloads && filter != DownloadFilter.ALL ->
                     "Try another filter to see your downloads."
-                else -> "Browse the web or paste a direct link — 4DM downloads it in the background."
+                else -> "Browse the web or paste a direct link. 4DM downloads it in the background."
             },
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = FourDmPalette.TextSecondary,
+            fontSize = 14.sp,
             textAlign = TextAlign.Center,
         )
         if (!hasDownloads) {
-            Spacer(Modifier.height(24.dp))
-            FilledTonalButton(onClick = onAddClick) {
-                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Add download")
+            Spacer(Modifier.height(20.dp))
+            TextButton(onClick = onAddClick) {
+                Text("Add download", color = FourDmPalette.PurpleAction)
             }
         }
     }
 }
 
 @Composable
-private fun DownloadCard(
-    entity: DownloadEntity,
-    onPause: () -> Unit,
-    onResume: () -> Unit,
-    onRetry: () -> Unit,
-    onDelete: () -> Unit,
-    onOpen: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var menuExpanded by remember { mutableStateOf(false) }
-    var showDeleteDialog by remember { mutableStateOf(false) }
-    var showDetails by remember { mutableStateOf(false) }
-
-    val colors = MaterialTheme.colorScheme
-    val status = entity.status
-    val isActive = status == DownloadStatus.DOWNLOADING || status == DownloadStatus.QUEUED
-    val hasKnownTotal = entity.totalBytes > 0L
-    val fraction = if (hasKnownTotal) {
-        (entity.downloadedBytes.toFloat() / entity.totalBytes.toFloat()).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
-    val percent = (fraction * 100f).roundToInt()
-
-    val accent = when (status) {
-        DownloadStatus.FAILED -> colors.error
-        DownloadStatus.PAUSED -> colors.outline
-        else -> colors.primary
-    }
-    val iconContainer = when (status) {
-        DownloadStatus.FINISHED -> colors.secondaryContainer
-        DownloadStatus.FAILED -> colors.errorContainer
-        DownloadStatus.PAUSED -> colors.surfaceVariant
-        else -> colors.primaryContainer
-    }
-    val iconTint = when (status) {
-        DownloadStatus.FINISHED -> colors.onSecondaryContainer
-        DownloadStatus.FAILED -> colors.onErrorContainer
-        DownloadStatus.PAUSED -> colors.onSurfaceVariant
-        else -> colors.onPrimaryContainer
-    }
-
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerLow),
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(46.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(iconContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = fileIconFor(entity.fileName),
-                        contentDescription = null,
-                        tint = iconTint,
-                        modifier = Modifier.size(24.dp),
-                    )
-                }
-
-                Spacer(Modifier.width(12.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = entity.fileName,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = statusLine(entity),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (status == DownloadStatus.FAILED) colors.error else colors.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                Spacer(Modifier.width(4.dp))
-
-                when (status) {
-                    DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED -> {
-                        IconButton(onClick = onPause) {
-                            Icon(Icons.Rounded.Pause, contentDescription = "Pause")
-                        }
-                    }
-
-                    DownloadStatus.PAUSED -> {
-                        FilledTonalIconButton(onClick = onResume, modifier = Modifier.size(40.dp)) {
-                            Icon(Icons.Rounded.PlayArrow, contentDescription = "Resume")
-                        }
-                    }
-
-                    DownloadStatus.FAILED -> {
-                        FilledTonalIconButton(onClick = onRetry, modifier = Modifier.size(40.dp)) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = "Retry")
-                        }
-                    }
-
-                    DownloadStatus.FINISHED -> {
-                        IconButton(onClick = onOpen) {
-                            Icon(Icons.Rounded.OpenInNew, contentDescription = "Open")
-                        }
-                    }
-                }
-
-                Box {
-                    IconButton(onClick = { menuExpanded = true }) {
-                        Icon(Icons.Rounded.MoreVert, contentDescription = "More options")
-                    }
-                    DropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false },
-                    ) {
-                        when (status) {
-                            DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED -> {
-                                DropdownMenuItem(
-                                    text = { Text("Pause") },
-                                    onClick = {
-                                        menuExpanded = false
-                                        onPause()
-                                    },
-                                    leadingIcon = { Icon(Icons.Rounded.Pause, contentDescription = null) },
-                                )
-                            }
-
-                            DownloadStatus.PAUSED -> {
-                                DropdownMenuItem(
-                                    text = { Text("Resume") },
-                                    onClick = {
-                                        menuExpanded = false
-                                        onResume()
-                                    },
-                                    leadingIcon = { Icon(Icons.Rounded.PlayArrow, contentDescription = null) },
-                                )
-                            }
-
-                            DownloadStatus.FAILED -> {
-                                DropdownMenuItem(
-                                    text = { Text("Retry") },
-                                    onClick = {
-                                        menuExpanded = false
-                                        onRetry()
-                                    },
-                                    leadingIcon = { Icon(Icons.Rounded.Refresh, contentDescription = null) },
-                                )
-                            }
-
-                            DownloadStatus.FINISHED -> {
-                                DropdownMenuItem(
-                                    text = { Text("Open") },
-                                    onClick = {
-                                        menuExpanded = false
-                                        onOpen()
-                                    },
-                                    leadingIcon = { Icon(Icons.Rounded.OpenInNew, contentDescription = null) },
-                                )
-                            }
-                        }
-                        DropdownMenuItem(
-                            text = { Text("Details") },
-                            onClick = {
-                                menuExpanded = false
-                                showDetails = true
-                            },
-                            leadingIcon = { Icon(Icons.Rounded.Info, contentDescription = null) },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Delete", color = colors.error) },
-                            onClick = {
-                                menuExpanded = false
-                                showDeleteDialog = true
-                            },
-                            leadingIcon = {
-                                Icon(Icons.Rounded.Delete, contentDescription = null, tint = colors.error)
-                            },
-                        )
-                    }
-                }
-            }
-
-            if (status != DownloadStatus.FINISHED) {
-                Spacer(Modifier.height(12.dp))
-
-                val barModifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp))
-
-                when {
-                    isActive && !hasKnownTotal -> {
-                        LinearProgressIndicator(
-                            modifier = barModifier,
-                            color = accent,
-                            trackColor = colors.surfaceVariant,
-                        )
-                    }
-
-                    hasKnownTotal || entity.downloadedBytes > 0L -> {
-                        LinearProgressIndicator(
-                            progress = { if (hasKnownTotal) fraction else 0f },
-                            modifier = barModifier,
-                            color = accent,
-                            trackColor = colors.surfaceVariant,
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = progressLeft(entity),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = progressRight(entity, percent),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                }
-
-                if (status == DownloadStatus.FAILED && !entity.errorMessage.isNullOrBlank()) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = entity.errorMessage,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.error,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-    }
-
-    if (showDeleteDialog) {
-        AlertDialog(
-            onDismissRequest = { showDeleteDialog = false },
-            title = { Text("Delete download?") },
-            text = { Text("This removes “${entity.fileName}” and its file from your device.") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDeleteDialog = false
-                        onDelete()
-                    },
-                ) {
-                    Text("Delete", color = colors.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) {
-                    Text("Cancel")
-                }
-            },
-        )
-    }
-
-    if (showDetails) {
-        DownloadDetailsSheet(
-            entity = entity,
-            onOpen = onOpen,
-            onDelete = {
-                showDetails = false
-                showDeleteDialog = true
-            },
-            onDismiss = { showDetails = false },
-        )
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun DownloadDetailsSheet(
+private fun DownloadDetailsDialog(
     entity: DownloadEntity,
     onOpen: () -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val file = remember(entity.filePath) { File(entity.filePath) }
     val exists = remember(file, entity.updatedAt) { file.exists() }
     val dateFormat = remember { SimpleDateFormat("MMM d, yyyy • HH:mm", Locale.getDefault()) }
-    val hasTotal = entity.totalBytes > 0L
-    val fraction = if (hasTotal) {
-        (entity.downloadedBytes.toFloat() / entity.totalBytes.toFloat()).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            modifier = Modifier.width(310.dp),
+            shape = RoundedCornerShape(2.dp),
+            color = FourDmPalette.Page,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.size(48.dp),
+            Column(
+                modifier = Modifier
+                    .padding(24.dp)
+                    .heightIn(max = 520.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                Text(
+                    text = entity.fileName,
+                    color = FourDmPalette.TextPrimary,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(12.dp))
+                DetailLine("Status", statusLine(entity))
+                DetailLine("Link", entity.url)
+                DetailLine("Saved to", entity.filePath)
+                DetailLine("Size", progressLeft(entity))
+                DetailLine("Speed", Format.speed(entity.speedBytesPerSec))
+                if (entity.mimeType != null) DetailLine("Type", entity.mimeType)
+                DetailLine("Policy", entity.conflictPolicy.name.lowercase(Locale.ROOT))
+                if (entity.etag != null) DetailLine("ETag", entity.etag)
+                if (entity.lastModified != null) DetailLine("Last modified", entity.lastModified)
+                DetailLine("Created", dateFormat.format(Date(entity.createdAt)))
+                DetailLine("Updated", dateFormat.format(Date(entity.updatedAt)))
+                if (entity.errorMessage != null) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = entity.errorMessage,
+                        color = FourDmPalette.DialogWarning,
+                        fontSize = 14.sp,
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = fileIconFor(entity.fileName),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(26.dp),
-                        )
+                    if (exists) {
+                        TextButton(onClick = onOpen) {
+                            Text("Open", color = FourDmPalette.PurpleAction)
+                        }
+                        TextButton(onClick = { shareDownloadedFile(context, entity) }) {
+                            Text("Share", color = FourDmPalette.PurpleAction)
+                        }
+                    }
+                    TextButton(onClick = onDelete) {
+                        Text("Delete", color = FourDmPalette.PurpleAction)
+                    }
+                    TextButton(onClick = onDismiss) {
+                        Text("OK", color = FourDmPalette.PurpleAction)
                     }
                 }
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = entity.fileName,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = statusLine(entity),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            if (hasTotal) {
-                Spacer(Modifier.height(16.dp))
-                LinearProgressIndicator(
-                    progress = { fraction },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(3.dp)),
-                )
-            }
-
-            Spacer(Modifier.height(16.dp))
-            HorizontalDivider()
-            Spacer(Modifier.height(12.dp))
-            DetailRow("Link", entity.url)
-            DetailRow("Saved to", entity.filePath)
-            DetailRow(
-                "Size",
-                if (hasTotal) {
-                    "${Format.bytes(entity.downloadedBytes)} of ${Format.bytes(entity.totalBytes)}"
-                } else {
-                    Format.bytes(entity.downloadedBytes)
-                },
-            )
-            if (entity.mimeType != null) DetailRow("Type", entity.mimeType)
-            DetailRow("Conflict policy", entity.conflictPolicy.name.lowercase(Locale.ROOT))
-            if (entity.etag != null) DetailRow("ETag", entity.etag)
-            if (entity.lastModified != null) DetailRow("Last modified", entity.lastModified)
-            DetailRow("Created", dateFormat.format(Date(entity.createdAt)))
-            DetailRow("Updated", dateFormat.format(Date(entity.updatedAt)))
-            if (entity.errorMessage != null) DetailRow("Error", entity.errorMessage)
-
-            Spacer(Modifier.height(12.dp))
-            HorizontalDivider()
-            Spacer(Modifier.height(4.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(
-                    onClick = {
-                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                        clipboard?.setPrimaryClip(ClipData.newPlainText("Download link", entity.url))
-                        Toast.makeText(context, "Link copied", Toast.LENGTH_SHORT).show()
-                    },
-                ) {
-                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Copy link")
-                }
-                if (exists) {
-                    TextButton(
-                        onClick = {
-                            if (entity.status == DownloadStatus.FINISHED) onOpen()
-                            else shareDownloadedFile(context, entity)
-                        },
-                    ) {
-                        Icon(
-                            imageVector = if (entity.status == DownloadStatus.FINISHED) {
-                                Icons.Rounded.OpenInNew
-                            } else {
-                                Icons.Rounded.Share
-                            },
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(if (entity.status == DownloadStatus.FINISHED) "Open" else "Share")
-                    }
-                }
-            }
-            TextButton(onClick = onDelete) {
-                Icon(
-                    imageVector = Icons.Rounded.Delete,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text("Delete download", color = MaterialTheme.colorScheme.error)
             }
         }
     }
 }
 
 @Composable
-private fun DetailRow(label: String, value: String) {
-    Column(modifier = Modifier.padding(vertical = 5.dp)) {
+private fun DetailLine(label: String, value: String) {
+    Column(modifier = Modifier.padding(vertical = 4.dp)) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.primary,
+            color = FourDmPalette.Purple,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
         )
         Text(
             text = value,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = FourDmPalette.TextSecondary,
+            fontSize = 14.sp,
             maxLines = 4,
             overflow = TextOverflow.Ellipsis,
         )
@@ -719,39 +926,58 @@ private fun statusLine(entity: DownloadEntity): String = when (entity.status) {
     } else {
         "Downloading…"
     }
-
     DownloadStatus.PAUSED -> "Paused"
     DownloadStatus.FINISHED -> {
         val size = if (entity.totalBytes > 0L) entity.totalBytes else entity.downloadedBytes
         "Completed • ${Format.bytes(size)}"
     }
-
-    DownloadStatus.FAILED -> "Failed"
+    DownloadStatus.FAILED -> "Error"
 }
 
-private fun progressLeft(entity: DownloadEntity): String =
-    if (entity.totalBytes > 0L) {
-        "${Format.bytes(entity.downloadedBytes)} / ${Format.bytes(entity.totalBytes)}"
+private fun rowLeft(entity: DownloadEntity): String {
+    val percent = if (entity.totalBytes > 0L) {
+        ((entity.downloadedBytes.toFloat() / entity.totalBytes) * 100f).roundToInt()
     } else {
-        Format.bytes(entity.downloadedBytes)
+        0
     }
+    val size = if (entity.totalBytes > 0L) entity.totalBytes else entity.downloadedBytes
+    return "$percent% | ${Format.bytes(size)}"
+}
 
-private fun progressRight(entity: DownloadEntity, percent: Int): String = when (entity.status) {
-    DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED -> {
-        val remaining = if (entity.totalBytes > 0L) {
-            entity.totalBytes - entity.downloadedBytes
-        } else {
-            -1L
-        }
-        val eta = Format.eta(remaining, entity.speedBytesPerSec)
-        when {
-            entity.speedBytesPerSec > 0L && eta != null -> "$percent% • ETA $eta"
-            entity.speedBytesPerSec > 0L -> "$percent% • ${Format.speed(entity.speedBytesPerSec)}"
-            else -> "$percent%"
-        }
+private fun rowMiddle(entity: DownloadEntity): String = when (entity.status) {
+    DownloadStatus.PAUSED -> "Paused"
+    DownloadStatus.FINISHED -> "Completed"
+    DownloadStatus.FAILED -> "Error"
+    DownloadStatus.QUEUED -> "Queued"
+    DownloadStatus.DOWNLOADING -> if (entity.speedBytesPerSec > 0L) {
+        Format.speed(entity.speedBytesPerSec)
+    } else {
+        "Downloading"
     }
+}
 
-    else -> "$percent%"
+private fun rowRight(entity: DownloadEntity): String {
+    if (entity.status != DownloadStatus.DOWNLOADING || entity.speedBytesPerSec <= 0L) return ""
+    val speed = entity.speedBytesPerSec
+    val totalSeconds = if (entity.totalBytes > 0L) entity.totalBytes / speed else 0L
+    val remainingSeconds = if (entity.totalBytes > 0L) {
+        (entity.totalBytes - entity.downloadedBytes).coerceAtLeast(0L) / speed
+    } else {
+        0L
+    }
+    return "${shortDuration(remainingSeconds)}/${shortDuration(totalSeconds)}"
+}
+
+private fun shortDuration(totalSeconds: Long): String {
+    val safe = totalSeconds.coerceAtLeast(0L)
+    val hours = safe / 3600
+    val minutes = (safe % 3600) / 60
+    val seconds = safe % 60
+    return when {
+        hours > 0 -> "${hours}h${minutes.toString().padStart(2, '0')}m"
+        minutes > 0 -> "${minutes}m${seconds.toString().padStart(2, '0')}s"
+        else -> "${seconds}s"
+    }
 }
 
 private fun fileIconFor(fileName: String): ImageVector {
