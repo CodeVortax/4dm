@@ -341,7 +341,7 @@ class BrowserController(
                 ?: tabs.last().id
         }
         // Let Compose detach the old AndroidView before tearing the WebView down.
-        Handler(Looper.getMainLooper()).post { closing.destroy() }
+        Handler(Looper.getMainLooper()).postDelayed({ closing.destroy() }, 500L)
     }
 
     fun toggleDesktopMode(): Boolean {

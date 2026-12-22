@@ -17,6 +17,8 @@ Live checklist for the current milestone (v0.1.0-beta.3 beta).
 - [x] Download and verify the released beta APK (SHA-256 matches, valid package)
 - [x] Publish `v0.1.0-beta.2` beta release (pre-release, APK attached): https://github.com/CodeVortax/4dm/releases/tag/v0.1.0-beta.2
 - [x] Download and verify the `v0.1.0-beta.2` APK (17,740,120 bytes, SHA-256 `9b9e5080d2ca9493610760d3c0fd853684cb89f010b3ecd33c843f3343ca09c2`, valid `com.fourdm.app` version `0.1.0-beta.2`)
+- [x] Publish `v0.1.0-beta.3` beta release (pre-release, APK attached): https://github.com/CodeVortax/4dm/releases/tag/v0.1.0-beta.3
+- [x] Download and verify the `v0.1.0-beta.3` APK (17,920,644 bytes, SHA-256 `d442fb1986027fd8039a6db685c109af66a8a1f461355e095c308a4c2dad9162`, valid `com.fourdm.app` version `0.1.0-beta.3`)
 - [ ] Add Gradle wrapper (`gradlew`) after local/CI validation
 - [ ] Add screenshots to README
 
