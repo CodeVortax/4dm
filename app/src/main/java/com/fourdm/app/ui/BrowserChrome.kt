@@ -198,11 +198,12 @@ internal fun BrowserHomePage(
             .fillMaxSize()
             .background(FourDmPalette.BrowserPage),
     ) {
+        val logoTop = maxHeight * 0.30f
         Column(
             modifier = Modifier.fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(Modifier.height(maxHeight * 0.30f))
+            Spacer(Modifier.height(logoTop))
             Box(
                 modifier = Modifier
                     .size(72.dp)
